@@ -33,6 +33,20 @@
 .editor-rail-handle:focus-visible::after { content: ''; position: absolute; top: 50%; left: 1px; width: 10px; height: 36px; border-radius: 6px; background: var(--accent); transform: translateY(-50%); }
 body.is-resizing-rails, body.is-resizing-rails * { cursor: col-resize !important; user-select: none !important; }
 
+/* Focus modes (double-click blank space): one pane widens beside the resume, or the resume shows alone. */
+.editor-shell-grid { position: relative; }
+.editor-shell-grid.is-focus-left { grid-template-columns: minmax(360px, 1fr) 0 minmax(0, 1fr) 0 0; }
+.editor-shell-grid.is-focus-right { grid-template-columns: 0 0 minmax(0, 1fr) 0 minmax(360px, 1fr); }
+.editor-shell-grid.is-focus-centre { grid-template-columns: 0 0 minmax(0, 1fr) 0 0; }
+.editor-shell-grid[class*="is-focus-"] .editor-rail-handle { visibility: hidden; pointer-events: none; }
+.editor-shell-grid .editor-pane[inert] { visibility: hidden; overflow: hidden; border: 0; }
+.editor-shell-grid.is-focus-centre .studio-canvas .resume-page-document { zoom: calc(var(--canvas-zoom, 1) * 1.3); }
+.editor-shell-grid.is-focus-centre .letter-page-document { zoom: calc(var(--canvas-zoom, 1) * 1.3); }
+.editor-focus-bar { position: absolute; left: 50%; bottom: 18px; z-index: 20; display: flex; align-items: center; gap: 10px; padding: 6px 6px 6px 14px; border: 1px solid var(--studio-line); border-radius: 999px; color: var(--studio-muted); background: var(--studio-surface); box-shadow: 0 8px 24px rgba(15, 23, 42, .14); font-size: 13px; font-weight: 600; transform: translateX(-50%); white-space: nowrap; }
+.editor-focus-bar button { display: inline-flex; align-items: center; gap: 8px; min-height: 30px; padding: 0 12px; border: 0; border-radius: 999px; color: var(--accent-ink); background: var(--accent-soft); font: inherit; cursor: pointer; }
+.editor-focus-bar button:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+.editor-focus-bar kbd { padding: 1px 6px; border: 1px solid currentColor; border-radius: 5px; font: inherit; font-size: 11px; opacity: .7; }
+
 /* Narrow screens: tabs instead of three columns. */
 .editor-shell-grid.is-narrow { display: grid; grid-template-columns: minmax(0, 1fr); grid-template-rows: auto minmax(0, 1fr); }
 .editor-shell-tabs { display: grid; grid-template-columns: repeat(3, 1fr); gap: 4px; padding: 6px 12px; border-bottom: 1px solid var(--studio-line); background: var(--studio-surface); }
