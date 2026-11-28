@@ -12,7 +12,7 @@ import '../src/editor-studio.css'
 import '../src/print.css'
 import EditorShell from '../src/components/editor/EditorShell.jsx'
 import FormatPanel from '../src/components/editor/FormatPanel.jsx'
-import AiRail, { EvidenceDock, TailorDock } from '../src/components/editor/AiRail.jsx'
+import AiRail, { RailDocks } from '../src/components/editor/AiRail.jsx'
 import '../src/job-tailoring.css'
 import TailorWorkspace from '../src/components/jd/TailorWorkspace.jsx'
 import { extractJd } from '../shared/jdExtract.js'
@@ -156,7 +156,7 @@ function EditorCheck() {
     <EditorShell
       left={<AiRail
         nimbus={<NimbusChat turns={turns} busy={nimbus.busy} phase={nimbus.phase} task={nimbus.task} available value={input} onChange={event => setInput(event.target.value)} onSend={text => { setInput(''); nimbus.run(text) }} onStop={nimbus.stop} />}
-        docks={<><TailorDock score={jdAnalysis?.score} onOpen={() => { window.location.search = '?view=tailor' }} /><EvidenceDock onCompare={() => {}} canCompare connected={false} /></>}
+        docks={<RailDocks letter={{ included: false, started: false, onOpen: () => {} }} evidence={{ onOpen: () => {}, canOpen: true, connected: false }} />}
       />}
       centre={canvas(false)}
       right={<FormatPanel selection={selection} onClearSelection={() => setSelection(null)} resumeData={resumeData} onEditText={(path, value) => setResumeData(current => setPath(current, path, value))}

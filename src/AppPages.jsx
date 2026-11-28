@@ -14,7 +14,7 @@ import EditorShell from './components/editor/EditorShell.jsx'
 import FormatPanel from './components/editor/FormatPanel.jsx'
 import StructurePanel from './components/editor/StructurePanel.jsx'
 import { addableSections, applyStructureAction, ENTRY_SECTIONS, structureFor } from './editor/resumeStructure.js'
-import AiRail, { CoverLetterDock, EvidenceDock } from './components/editor/AiRail.jsx'
+import AiRail, { RailDocks } from './components/editor/AiRail.jsx'
 import SectionForm from './components/form/SectionForm.jsx'
 import { SaveButton } from './components/SaveButton.jsx'
 import { VersionHistory } from './components/VersionHistory.jsx'
@@ -2323,10 +2323,7 @@ function MainPage() {
   />
   const aiRail = <AiRail
     nimbus={assistantEditor}
-    docks={<>
-      <CoverLetterDock included={letterOnResume} started={Boolean(coverLetter)} onOpen={openLetter} />
-      <EvidenceDock onCompare={openEvidence} canCompare={hasDraft} connected={githubConnection.connected} />
-    </>}
+    docks={<RailDocks letter={{ included: letterOnResume, started: Boolean(coverLetter), onOpen: openLetter }} evidence={{ onOpen: openEvidence, canOpen: hasDraft, connected: githubConnection.connected }} />}
   />
   const formatPanel = <FormatPanel
     selection={selectedResumeElement}
