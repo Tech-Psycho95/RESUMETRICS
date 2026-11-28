@@ -150,7 +150,8 @@ function useOneLineName(ref, name) {
     const observer = new ResizeObserver(schedule)
     observer.observe(heading)
     heading.addEventListener('input', schedule)
-    document.fonts?.ready.then(schedule)
+    // Straight away, not on an animation frame: a background tab gets none, and the name would overflow until shown.
+    document.fonts?.ready.then(fit)
     return () => { cancelAnimationFrame(frame); observer.disconnect(); heading.removeEventListener('input', schedule) }
   }, [ref, name])
 }

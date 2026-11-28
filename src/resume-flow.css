@@ -687,13 +687,16 @@
 .generated-contact [data-resume-path] { font-size: var(--template-contact-text-scale, 1em); }
 .generated-contact-link { display: block; }
 .generated-resume-photo { width: min(96px, 100%) !important; height: auto; aspect-ratio: 1; object-fit: cover; }
+/* Both sides of an entry's heading row can shrink, so a long title, place or date wraps instead of overlapping the other side. */
 .resume-entry-heading { align-items: baseline; }
+.resume-entry-heading > * { min-width: 0; }
 .resume-entry-title { flex: 1 1 auto; }
 .resume-entry-period, .resume-entry-meta { flex: 0 0 auto; max-width: 54%; color: #5f7085; font-size: .9em; line-height: 1.2; text-align: right; white-space: nowrap; }
 .resume-entry-period [data-resume-path], .resume-entry-meta [data-resume-path] { display: inline !important; color: inherit !important; font-size: inherit !important; }
 .resume-project-description { color: #55647a !important; font-size: var(--template-project-description-size, .9em) !important; line-height: 1.34; }
 .resume-entry p, .resume-entry li, .resume-section li { overflow-wrap: anywhere; word-break: break-word; }
-.resume-section h2 { break-after: avoid-page; page-break-after: avoid; }
+/* A long heading wraps inside its own box instead of running into the rules, icons or columns beside it. */
+.resume-section h2 { min-width: 0; overflow-wrap: break-word; break-after: avoid-page; page-break-after: avoid; }
 .resume-page-block { break-inside: avoid; page-break-inside: avoid; }
 
 /* The browser paper is already scaled down; rem-based body styles previously
