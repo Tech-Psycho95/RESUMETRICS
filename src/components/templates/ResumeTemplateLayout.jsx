@@ -4,12 +4,15 @@ import { findFont, loadFontsForPresentation, loadResumeFont } from '../../editor
 import { applySectionOrder, shapeSections } from '../../editor/sectionSettings.js'
 import { parseMarks, rangeOffsetsWithin, readMarkedText } from '../../editor/inlineMarks.js'
 import { skillGroupLabel } from '../../../shared/skillGroups.js'
+import { isBlankEntry } from '../../editor/resumeStructure.js'
 import { layoutStyle } from '../../../shared/resumeLayout.js'
 
 const valueOr = (value, fallback) => value || fallback
 const asArray = value => Array.isArray(value) ? value : []
 const allSkills = skills => Object.values(skills ?? {}).flat().filter(Boolean)
 const period = item => [item?.startDate, item?.endDate].filter(Boolean).join(' — ')
+const filled = value => Array.isArray(value) ? value.some(item => String(item ?? '').trim()) : Boolean(String(value ?? '').trim())
+const NO_PENDING = new Set()
 export const A4_RATIO = 297 / 210
 const PAGE_EDGE_TOLERANCE = 4
 // Height a block really takes in the flow: its box plus its own vertical margins.
@@ -42,7 +45,16 @@ export const isLatexVariant = variant => Object.hasOwn(latexTemplateFeatures, va
 const inCloneSidebar = (features, id) => Boolean(features.sidebarIds) && (features.sidebarIds.includes(id) || (String(id).startsWith('custom-') && features.sidebarSide !== 'none'))
 
 // Per-element formatting from the editor's format panel (presentation.elementOverrides) and the current selection.
-export const ResumeStyleContext = createContext({ overrides: {}, selectedId: null, focusSectionId: null, features: {} })
+// `pending`: empty parts the person just asked to add in the format panel (src/editor/resumeStructure.js).
+export const ResumeStyleContext = createContext({ overrides: {}, selectedId: null, focusSectionId: null, features: {}, pending: NO_PENDING })
+
+// An optional part prints only when it has text. It shows its placeholder while it is being added, and on a
+// brand-new entry, so an empty part the person removed (or never had) stays off the page and out of the PDF.
+function useShowPart(item) {
+  const { pending = NO_PENDING } = useContext(ResumeStyleContext)
+  const blank = isBlankEntry(item)
+  return (path, value, { onBlank = true } = {}) => filled(value) || (onBlank && blank) || pending.has(path)
+}
 
 // Sizes are stored as they print on an A4 page; --page-scale shrinks them with the on-screen page.
 export function overrideToStyle(override = {}) {
@@ -75,19 +87,23 @@ export function MarkedText({ text }) {
   }, run.text)}</span>)
 }
 
-export function StyledElement({ as: Tag = 'span', elementId, path, children }) {
+// `target` names the data behind an element that is selected but not typed into (a project link's address).
+// `placeholder`: the text shown is a placeholder (data-placeholder), so the editor can tell typed text from it.
+export function StyledElement({ as: Tag = 'span', elementId, path, target, placeholder = false, children }) {
   const { overrides, selectedId } = useContext(ResumeStyleContext)
   const override = overrides?.[elementId]
   return <Tag
     data-resume-path={path}
+    data-resume-target={target}
     data-resume-element-id={elementId}
+    data-placeholder={placeholder && typeof children === 'string' ? children : undefined}
     data-selected={selectedId && selectedId === elementId ? 'true' : undefined}
     style={override ? overrideToStyle(override) : undefined}
   >{typeof children === 'string' ? <MarkedText text={children} /> : children}</Tag>
 }
 
-function EditableText({ path, elementId = path, children }) {
-  return <StyledElement path={path} elementId={elementId}>{children}</StyledElement>
+function EditableText({ path, elementId = path, placeholder = false, children }) {
+  return <StyledElement path={path} elementId={elementId} placeholder={placeholder}>{children}</StyledElement>
 }
 
 const itemKey = (item, itemIndex) => item?.id || itemIndex
@@ -213,10 +229,11 @@ function Period({ section, item, itemIndex, dash = ' — ' }) {
 
 function ExperienceEntry({ item, itemIndex }) {
   const { features } = useContext(ResumeStyleContext)
+  const shows = useShowPart(item)
   const role = <EditableText path={`experience.${itemIndex}.role`} elementId={`experience.${item?.id || itemIndex}.role`}>{item?.role || 'Role'}</EditableText>
   const company = <EditableText path={`experience.${itemIndex}.company`} elementId={`experience.${item?.id || itemIndex}.company`}>{item?.company || 'Company'}</EditableText>
-  const location = item?.location ? <EditableText path={`experience.${itemIndex}.location`} elementId={`experience.${item?.id || itemIndex}.location`}>{item.location}</EditableText> : null
-  const bullets = <ul>{asArray(item?.bullets).length ? item.bullets.map((bullet, index) => <li key={index}><EditableText path={`experience.${itemIndex}.bullets.${index}`} elementId={`experience.${itemKey(item, itemIndex)}.bullets.${index}`}>{bullet}</EditableText></li>) : <li><EditableText path={`experience.${itemIndex}.bullets.0`} elementId={`experience.${itemKey(item, itemIndex)}.bullets.0`}>Add an achievement or responsibility.</EditableText></li>}</ul>
+  const location = shows(`experience.${itemIndex}.location`, item?.location, { onBlank: false }) ? <EditableText path={`experience.${itemIndex}.location`} elementId={`experience.${item?.id || itemIndex}.location`} placeholder={!item?.location}>{item?.location || 'Location'}</EditableText> : null
+  const bullets = <EntryLines item={item} itemIndex={itemIndex} section="experience" listKey="bullets" placeholder="Add an achievement or responsibility." />
   if (features.entryLayout) return <EntryShell layout={features.entryLayout} title={role} org={company} location={location} list={bullets} period={<Period section="experience" item={item} itemIndex={itemIndex} dash={features.dash} />} />
   return <article className="resume-entry">
     <div className="resume-entry-heading">
@@ -231,15 +248,17 @@ function ExperienceEntry({ item, itemIndex }) {
 
 function ProjectEntry({ item, itemIndex }) {
   const { features } = useContext(ResumeStyleContext)
+  const shows = useShowPart(item)
   const layout = features.entryLayout
-  const name = <EditableText path={`projects.${itemIndex}.name`} elementId={`projects.${item?.id || itemIndex}.name`}>{item?.name || 'Project'}</EditableText>
-  const tech = <EditableText path={`projects.${itemIndex}.techStack`} elementId={`projects.${item?.id || itemIndex}.techStack`}>{asArray(item?.techStack).join(', ') || 'Add technologies'}</EditableText>
-  const description = <p className="resume-project-description"><EditableText path={`projects.${itemIndex}.description`} elementId={`projects.${item?.id || itemIndex}.description`}>{item?.description || 'Describe the project and its outcome.'}</EditableText></p>
-  const links = asArray(item?.links).length > 0 && <p className="resume-project-links">{item.links.map((link, index) => <a className="generated-contact-link" href={/^https?:\/\//i.test(link) ? link : `https://${link}`} target="_blank" rel="noreferrer" title={link} key={index}>{linkDisplayLabel(link)}</a>)}</p>
+  const key = item?.id || itemIndex
+  const name = <EditableText path={`projects.${itemIndex}.name`} elementId={`projects.${key}.name`}>{item?.name || 'Project'}</EditableText>
+  const tech = shows(`projects.${itemIndex}.techStack`, item?.techStack) ? <EditableText path={`projects.${itemIndex}.techStack`} elementId={`projects.${key}.techStack`} placeholder={!filled(item?.techStack)}>{asArray(item?.techStack).join(', ') || 'Add technologies'}</EditableText> : null
+  const description = shows(`projects.${itemIndex}.description`, item?.description) && <p className="resume-project-description"><EditableText path={`projects.${itemIndex}.description`} elementId={`projects.${key}.description`} placeholder={!item?.description}>{item?.description || 'Describe the project and its outcome.'}</EditableText></p>
+  // A link shows a short label ("github"), so it is selected to edit or remove its address in the format panel,
+  // never typed into: it carries data-resume-target instead of data-resume-path.
+  const links = asArray(item?.links).length > 0 && <p className="resume-project-links">{item.links.map((link, index) => <a className="generated-contact-link" href={/^https?:\/\//i.test(link) ? link : `https://${link}`} target="_blank" rel="noreferrer" title={link} key={index}><StyledElement elementId={`projects.${key}.links.${index}`} target={`projects.${itemIndex}.links.${index}`}>{linkDisplayLabel(link)}</StyledElement></a>)}</p>
   // The LaTeX samples have no empty bullet under a project, so clones only print bullets that exist.
-  const bullets = asArray(item?.bullets).length
-    ? <ul>{item.bullets.map((bullet, index) => <li key={index}><EditableText path={`projects.${itemIndex}.bullets.${index}`} elementId={`projects.${itemKey(item, itemIndex)}.bullets.${index}`}>{bullet}</EditableText></li>)}</ul>
-    : layout ? null : <ul><li><EditableText path={`projects.${itemIndex}.bullets.0`} elementId={`projects.${itemKey(item, itemIndex)}.bullets.0`}>Add a project contribution.</EditableText></li></ul>
+  const bullets = <EntryLines item={item} itemIndex={itemIndex} section="projects" listKey="bullets" placeholder="Add a project contribution." emptyPlaceholder={!layout} />
   if (layout === 'developer') return <article className="resume-entry resume-entry-developer resume-entry-project">
     <span className="resume-entry-period resume-project-technologies">{tech}</span>
     <div className="resume-entry-body"><strong className="resume-entry-title">{name}</strong>{description}{bullets}</div>
@@ -249,7 +268,7 @@ function ProjectEntry({ item, itemIndex }) {
     <span className="resume-entry-period" />
     <div className="resume-entry-body">
       <strong className="resume-entry-title">{name}</strong>
-      <p className="resume-entry-subtitle resume-project-technologies">{tech}</p>
+      {tech && <p className="resume-entry-subtitle resume-project-technologies">{tech}</p>}
       {description}{links}{bullets}
     </div>
   </article>
@@ -257,7 +276,7 @@ function ProjectEntry({ item, itemIndex }) {
     <div className="resume-entry-heading">
       <strong className="resume-entry-title">{name}</strong>
     </div>
-    <p className="resume-entry-meta resume-project-technologies">{!layout && <span>Technologies: </span>}{tech}</p>
+    {tech && <p className="resume-entry-meta resume-project-technologies">{!layout && <span>Technologies: </span>}{tech}</p>}
     {description}
     {links}
     {bullets}
@@ -266,12 +285,13 @@ function ProjectEntry({ item, itemIndex }) {
 
 function EducationEntry({ item, itemIndex }) {
   const { features } = useContext(ResumeStyleContext)
+  const shows = useShowPart(item)
   const key = itemKey(item, itemIndex)
   const layout = features.entryLayout
   const degree = <EditableText path={`education.${itemIndex}.degree`} elementId={`education.${item?.id || itemIndex}.degree`}>{item?.degree || 'Degree'}</EditableText>
   const institution = <EditableText path={`education.${itemIndex}.institution`} elementId={`education.${key}.institution`}>{item?.institution || 'Institution'}</EditableText>
-  const location = item?.location ? <EditableText path={`education.${itemIndex}.location`} elementId={`education.${key}.location`}>{item.location}</EditableText> : null
-  const details = <ul>{asArray(item?.details).length ? item.details.map((detail, index) => <li key={index}><EditableText path={`education.${itemIndex}.details.${index}`} elementId={`education.${key}.details.${index}`}>{detail}</EditableText></li>) : <li><EditableText path={`education.${itemIndex}.details.0`} elementId={`education.${key}.details.0`}>Add coursework, honors, or relevant details.</EditableText></li>}</ul>
+  const location = shows(`education.${itemIndex}.location`, item?.location, { onBlank: false }) ? <EditableText path={`education.${itemIndex}.location`} elementId={`education.${key}.location`} placeholder={!item?.location}>{item?.location || 'Location'}</EditableText> : null
+  const details = <EntryLines item={item} itemIndex={itemIndex} section="education" listKey="details" placeholder="Add coursework, honors, or relevant details." />
   // Keywords, Developer and Hipster date education by its end year only, like their samples.
   const endOnly = ['keywords', 'developer', 'hipster'].includes(layout)
   if (layout) return <EntryShell layout={layout} title={degree} org={institution} location={location} list={details} period={endOnly
@@ -287,12 +307,46 @@ function EducationEntry({ item, itemIndex }) {
   </article>
 }
 
+const linePlaceholders = { bullets: 'Add a bullet.', details: 'Add a detail.' }
+
+/**
+ * An entry's bullets (or education details). An empty line prints only while it is being added. An entry with
+ * no lines shows one placeholder only when the entry itself is brand new (and the template shows one at all).
+ * Entries with two or more lines continue in EntryListContinuation blocks (buildEntryBlocks), so only the first shows here.
+ */
+function EntryLines({ item, itemIndex, section, listKey, placeholder, emptyPlaceholder = true }) {
+  const { pending = NO_PENDING } = useContext(ResumeStyleContext)
+  const key = itemKey(item, itemIndex)
+  const isPending = index => pending.has(`${section}.${itemIndex}.${listKey}.${index}`)
+  const lines = asArray(item?.[listKey]).map((value, index) => ({ value, index })).filter(line => filled(line.value) || isPending(line.index))
+  if (!lines.length) {
+    if (!emptyPlaceholder && !isPending(0)) return null
+    if (!isBlankEntry(item) && !isPending(0)) return null
+    return <ul><li><EditableText path={`${section}.${itemIndex}.${listKey}.0`} elementId={`${section}.${key}.${listKey}.0`} placeholder>{placeholder}</EditableText></li></ul>
+  }
+  return <ul>{lines.map(({ value, index }) => <li key={index}><EditableText path={`${section}.${itemIndex}.${listKey}.${index}`} elementId={`${section}.${key}.${listKey}.${index}`} placeholder={!value}>{value || linePlaceholders[listKey]}</EditableText></li>)}</ul>
+}
+
 function EntryListContinuation({ item, itemIndex, valueIndex, section, listKey }) {
+  const { pending = NO_PENDING } = useContext(ResumeStyleContext)
   const value = asArray(item?.[listKey])[valueIndex]
-  if (!value) return null
+  if (!filled(value) && !pending.has(`${section}.${itemIndex}.${listKey}.${valueIndex}`)) return null
   return <div className="resume-entry resume-entry-continuation">
-    <ul><li><EditableText path={`${section}.${itemIndex}.${listKey}.${valueIndex}`} elementId={`${section}.${itemKey(item, itemIndex)}.${listKey}.${valueIndex}`}>{value}</EditableText></li></ul>
+    <ul><li><EditableText path={`${section}.${itemIndex}.${listKey}.${valueIndex}`} elementId={`${section}.${itemKey(item, itemIndex)}.${listKey}.${valueIndex}`} placeholder={!value}>{value || linePlaceholders[listKey]}</EditableText></li></ul>
   </div>
+}
+
+// A line being added (pending "projects.0.bullets.2") gets an empty slot, so it paginates like a real one.
+function withPendingLines(items, section, listKey, pending) {
+  if (!pending?.size) return items
+  return items.map((item, itemIndex) => {
+    const lines = [...asArray(item?.[listKey])]
+    pending.forEach(path => {
+      const match = path.match(new RegExp(`^${section}\\.${itemIndex}\\.${listKey}\\.(\\d+)$`))
+      if (match) while (lines.length <= Number(match[1])) lines.push('')
+    })
+    return lines.length === asArray(item?.[listKey]).length ? item : { ...item, [listKey]: lines }
+  })
 }
 
 function buildEntryBlocks(items, type, listKey) {
@@ -341,20 +395,26 @@ const sectionOrderByVariant = {
   'product-startup': ['summary', 'experience', 'projects', 'skills', 'education', 'certifications', 'achievements', 'languages']
 }
 
-function buildSections(resumeData, variant, blankPreview = false, sectionSettings = null) {
+function buildSections(resumeData, variant, blankPreview = false, sectionSettings = null, pending = NO_PENDING) {
   const features = featuresFor(variant)
   const skills = resumeData.allSkills ?? allSkills(resumeData.skills)
-  const experience = asArray(resumeData.experience)
-  const projects = asArray(resumeData.projects)
-  const education = asArray(resumeData.education)
-  const certifications = asArray(resumeData.certifications)
-  const achievements = asArray(resumeData.achievements)
+  const experience = withPendingLines(asArray(resumeData.experience), 'experience', 'bullets', pending)
+  const projects = withPendingLines(asArray(resumeData.projects), 'projects', 'bullets', pending)
+  const education = withPendingLines(asArray(resumeData.education), 'education', 'details', pending)
+  // Empty list lines print only while they are being added.
+  const listItems = target => asArray(resumeData[target]).map((value, index) => ({ value, index })).filter(item => filled(item.value) || pending.has(`${target}.${item.index}`))
+  const certifications = listItems('certifications')
+  const achievements = listItems('achievements')
+  // A skill group being added shows (empty, with a placeholder) next to the filled ones.
+  const pendingGroups = [...pending].map(path => /^skills\.(\w+)$/.exec(path)?.[1]).filter(category => category && !asArray(resumeData.skillsByCategory).some(group => group.category === category))
+  const skillGroups = [...asArray(resumeData.skillsByCategory), ...pendingGroups.map(category => ({ category, values: [] }))]
+  const showLanguages = asArray(resumeData.languages).length > 0 || pending.has('languages')
 
   const sections = [
     {
       id: 'summary',
       title: 'Summary',
-      blocks: resumeData.summary ? [{ id: 'summary-copy', type: 'summary', value: resumeData.summary }] : blankPreview ? [] : [{ id: 'summary-copy', type: 'summary', value: 'Write a focused summary that explains the value you bring.' }],
+      blocks: resumeData.summary ? [{ id: 'summary-copy', type: 'summary', value: resumeData.summary }] : blankPreview && !pending.has('summary') ? [] : [{ id: 'summary-copy', type: 'summary', placeholder: true, value: 'Write a focused summary that explains the value you bring.' }],
     },
     {
       id: 'experience',
@@ -380,22 +440,22 @@ function buildSections(resumeData, variant, blankPreview = false, sectionSetting
     {
       id: 'skills',
       title: 'Skills',
-      blocks: resumeData.skillsByCategory?.length || skills.length || !blankPreview ? [{ id: 'skills-copy', type: 'skills', value: resumeData.skillsByCategory?.length ? resumeData.skillsByCategory : skills }] : [],
+      blocks: skillGroups.length || skills.length || !blankPreview ? [{ id: 'skills-copy', type: 'skills', value: skillGroups.length ? skillGroups : skills }] : [],
     },
     ...(certifications.length ? [{
       id: 'certifications',
       title: 'Certifications',
-      blocks: certifications.map((item, index) => ({ id: `certification-${index}`, type: 'list-item', value: item, itemIndex: index, target: 'certifications' })),
+      blocks: certifications.map(({ value, index }) => ({ id: `certification-${index}`, type: 'list-item', value, itemIndex: index, target: 'certifications' })),
     }] : []),
     ...(achievements.length ? [{
       id: 'achievements',
       title: 'Achievements',
-      blocks: achievements.map((item, index) => ({ id: `achievement-${index}`, type: 'list-item', value: item, itemIndex: index, target: 'achievements' })),
+      blocks: achievements.map(({ value, index }) => ({ id: `achievement-${index}`, type: 'list-item', value, itemIndex: index, target: 'achievements' })),
     }] : []),
-    ...(asArray(resumeData.languages).length ? [{
+    ...(showLanguages ? [{
       id: 'languages',
       title: 'Languages',
-      blocks: [{ id: 'languages-copy', type: 'languages', value: resumeData.languages.join(' · ') }],
+      blocks: [{ id: 'languages-copy', type: 'languages', value: asArray(resumeData.languages).join(' · ') }],
     }] : []),
     ...asArray(resumeData.customSections).map((section, index) => ({
       id: `custom-${index}`,
@@ -429,14 +489,14 @@ function RenderBlock({ block }) {
   if (block.type === 'education-continuation') return <EntryListContinuation item={block.value} itemIndex={block.itemIndex} valueIndex={block.valueIndex} section="education" listKey="details" />
   if (block.type === 'placeholder') return <p className="resume-placeholder">{block.value}</p>
   if (block.type === 'skills') {
-    if (block.value.some?.(group => group && typeof group === 'object')) return <div className="resume-skill-groups">{block.value.map(group => <p key={group.category}><strong>{skillGroupLabel(group.category)}<span className="skill-sep">:</span> </strong><EditableText path={`skills.${group.category}`}>{features.skillChips ? <SkillChips values={group.values} separator=", " /> : group.values.join(features.skillSeparator ?? ', ')}</EditableText></p>)}</div>
+    if (block.value.some?.(group => group && typeof group === 'object')) return <div className="resume-skill-groups">{block.value.map(group => <p key={group.category}><strong>{skillGroupLabel(group.category)}<span className="skill-sep">:</span> </strong><EditableText path={`skills.${group.category}`} placeholder={!group.values.length}>{!group.values.length ? 'Add skills, separated by commas' : features.skillChips ? <SkillChips values={group.values} separator=", " /> : group.values.join(features.skillSeparator ?? ', ')}</EditableText></p>)}</div>
     return <p className="resume-skills"><EditableText path="skills">{features.skillChips && block.value.length ? <SkillChips values={block.value} separator=" · " /> : block.value.join(' · ') || 'Add the skills most relevant to your target role.'}</EditableText></p>
   }
   if (block.type === 'contact') return <ContactList items={block.value} inSection />
-  if (block.type === 'languages') return <p className="resume-skills"><EditableText path="languages">{block.value}</EditableText></p>
+  if (block.type === 'languages') return <p className="resume-skills"><EditableText path="languages" placeholder={!block.value}>{block.value || 'Add languages, separated by commas'}</EditableText></p>
   if (block.type === 'custom') return <p>{block.value}</p>
-  if (block.type === 'list-item') return <ul className="resume-single-item-list"><li><EditableText path={`${block.target}.${block.itemIndex}`}>{block.value}</EditableText></li></ul>
-  return <p><EditableText path="summary">{block.value}</EditableText></p>
+  if (block.type === 'list-item') return <ul className="resume-single-item-list"><li><EditableText path={`${block.target}.${block.itemIndex}`} placeholder={!block.value}>{block.value || (block.target === 'certifications' ? 'Add a certification' : 'Add an achievement')}</EditableText></li></ul>
+  return <p><EditableText path="summary" placeholder={Boolean(block.placeholder)}>{block.value}</EditableText></p>
 }
 
 function ResumeSection({ section, blockIndexes, headingSuffix = '', continued = false }) {
@@ -626,7 +686,8 @@ function paginateMeasurement(measurement, sections) {
   }))
 }
 
-export default function ResumeTemplateLayout({ resumeData = {}, editorRef, variant, editorStyle, useGlobalTextColor = false, footerText = '', preview = false, readOnly = false, onManualEdit, presentation, onElementSelect, selectedElementId = null, focusSectionId = null, pageWidthOverride = null, blankPreview = false, onProfilePhotoClick }) {
+export default function ResumeTemplateLayout({ resumeData = {}, editorRef, variant, editorStyle, useGlobalTextColor = false, footerText = '', preview = false, readOnly = false, onManualEdit, presentation, onElementSelect, selectedElementId = null, focusSectionId = null, pageWidthOverride = null, blankPreview = false, onProfilePhotoClick, pendingParts = null }) {
+  const pending = useMemo(() => pendingParts?.length ? new Set(pendingParts) : NO_PENDING, [pendingParts])
   const templateResume = useMemo(() => adaptResumeForTemplate(resumeData), [resumeData])
   const templateStyle = {
     ...editorStyle,
@@ -642,9 +703,9 @@ export default function ResumeTemplateLayout({ resumeData = {}, editorRef, varia
       '--template-project-description-carousel-size': `${.86 * Math.max(.78, Math.min(presentation.projectDescriptionScale, 1))}em`
     } : {})
   }
-  const sections = useMemo(() => buildSections(templateResume, variant, blankPreview, presentation?.sections), [templateResume, variant, blankPreview, presentation?.sections])
+  const sections = useMemo(() => buildSections(templateResume, variant, blankPreview, presentation?.sections, pending), [templateResume, variant, blankPreview, presentation?.sections, pending])
   const overrides = presentation?.elementOverrides
-  const styleContext = useMemo(() => ({ overrides: overrides ?? {}, selectedId: selectedElementId, focusSectionId, features: featuresFor(variant) }), [overrides, selectedElementId, focusSectionId, variant])
+  const styleContext = useMemo(() => ({ overrides: overrides ?? {}, selectedId: selectedElementId, focusSectionId, features: featuresFor(variant), pending }), [overrides, selectedElementId, focusSectionId, variant, pending])
   const shellRef = useRef(null)
   const measurementRef = useRef(null)
   const [pageWidth, setPageWidth] = useState(MAX_A4_WIDTH)
@@ -712,7 +773,7 @@ export default function ResumeTemplateLayout({ resumeData = {}, editorRef, varia
     const offsets = range && !range.collapsed ? rangeOffsetsWithin(element, range) : null
     return {
       id: element.dataset.resumeElementId,
-      path: element.dataset.resumePath,
+      path: element.dataset.resumePath || element.dataset.resumeTarget,
       range: offsets && offsets.end > offsets.start ? offsets : null,
       text: element.textContent?.slice(0, 200) ?? ''
     }

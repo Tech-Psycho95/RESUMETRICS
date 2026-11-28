@@ -134,7 +134,9 @@ export default function FormatPanel({
   // Page spacing (presentation.layout, shared/resumeLayout.js). Left out by the cover letter.
   layout = null, onLayout = null,
   // The cover letter reuses this panel: its own page selector, wording, extra whole-document sections and per-element panels.
-  documentSelector = '.resume-page-document', scopeLabel = 'Whole resume', documentNoun = 'resume', wholeExtras = null, elementPanels = null
+  documentSelector = '.resume-page-document', scopeLabel = 'Whole resume', documentNoun = 'resume', wholeExtras = null, elementPanels = null,
+  // Add or remove the selected part (StructurePanel); shown first, for the selection and for the whole resume.
+  structureSlot = null
 }) {
   const elementId = selection?.id ?? null
   const isPhoto = elementId === PHOTO_ID
@@ -182,6 +184,8 @@ export default function FormatPanel({
         {elementId && <button type="button" className="btn btn-ghost btn-icon btn-sm" onClick={onClearSelection} aria-label={`Back to ${scopeLabel.toLowerCase()}`} title={`Back to ${scopeLabel.toLowerCase()}`}>×</button>}
       </div>
     </header>
+
+    {structureSlot}
 
     {customPanel}
 

@@ -12,6 +12,8 @@ import ResumeExtractionReview from './components/ResumeExtractionReview.jsx'
 import NimbusChat from './components/nimbus/NimbusChat.jsx'
 import EditorShell from './components/editor/EditorShell.jsx'
 import FormatPanel from './components/editor/FormatPanel.jsx'
+import StructurePanel from './components/editor/StructurePanel.jsx'
+import { addableSections, applyStructureAction, ENTRY_SECTIONS, structureFor } from './editor/resumeStructure.js'
 import AiRail, { CoverLetterDock, EvidenceDock } from './components/editor/AiRail.jsx'
 import SectionForm from './components/form/SectionForm.jsx'
 import { SaveButton } from './components/SaveButton.jsx'
@@ -32,7 +34,7 @@ import { createBlankResumeData } from './data/resumeData.js'
 import { applyResumeEditPlan } from './utils/applyResumeEditPlan.js'
 import { applyResumeEditingOperations, getPathValue } from './editor/resumeEditingEngine.js'
 import { clearWorkspaceSnapshot, restored, writeWorkspaceSnapshot } from './workspace/workspacePersistence.js'
-import { toggleMarkInRange } from './editor/inlineMarks.js'
+import { readMarkedText, toggleMarkInRange } from './editor/inlineMarks.js'
 import { getTemplateSectionPlan } from './components/templates/ResumeTemplateLayout.jsx'
 import { buildResumeElementRegistry, ensureResumeElementIds } from './editor/resumeElementRegistry.js'
 import { findFont, loadFontsForPresentation, resumeFonts } from './editor/fontRegistry.js'
@@ -1072,6 +1074,10 @@ function MainPage() {
   const [resumePresentation, setResumePresentation] = useState(() => restored('resumePresentation', createResumePresentation))
   const [profilePhotoError, setProfilePhotoError] = useState('')
   const [selectedResumeElement, setSelectedResumeElement] = useState(null)
+  // Empty parts being added from the format panel (shown with placeholders), and the "Removed … · Undo" note.
+  const [pendingParts, setPendingParts] = useState([])
+  const [structureNotice, setStructureNotice] = useState(null)
+  const structureNoticeTimerRef = useRef(0)
   const [uploadedFileName, setUploadedFileName] = useState(() => restored('uploadedFileName', ''))
   const [parseMetadata, setParseMetadata] = useState(() => restored('parseMetadata', null))
   const [workspaceError, setWorkspaceError] = useState('')
@@ -1860,6 +1866,55 @@ function MainPage() {
     return Object.keys(next).length ? { ...rest, sections: next } : rest
   })
 
+  // ---- Adding and removing parts from the format panel (src/editor/resumeStructure.js) ----
+  const runStructureAction = action => {
+    const current = resumeDataRef.current ?? resumeData
+    const result = applyStructureAction(current, resumePresentation.sections ?? {}, action)
+    if (!result) return
+    resumeDataRef.current = result.resumeData
+    setResumeData(result.resumeData)
+    updateSectionSettings(result.sectionSettings)
+    setPendingParts(current => action.type === 'add_part' ? [...new Set([...current, ...result.pending])] : result.pending)
+    window.clearTimeout(structureNoticeTimerRef.current)
+    setStructureNotice(result.message ? { text: result.message } : null)
+    if (result.message) structureNoticeTimerRef.current = window.setTimeout(() => setStructureNotice(null), 8000)
+    // A removed element is gone, so the panel goes back to the whole resume; a new link keeps the project selected.
+    if (!result.select) { if (action.type !== 'add_link') setSelectedResumeElement(null); return }
+    // Select the new part and put the cursor in the panel's Text box. Typing over a whole placeholder on the page
+    // would make the browser delete the placeholder's element along with its link to the field.
+    // Timers, not animation frames: they still run when the tab is in the background.
+    window.setTimeout(() => {
+      const element = document.querySelector(`.resume-page-document [data-resume-path="${CSS.escape(result.select)}"]`)
+      if (!element) return
+      window.getSelection()?.removeAllRanges()
+      element.scrollIntoView({ block: 'nearest', behavior: 'smooth' })
+      setSelectedResumeElement({ id: element.dataset.resumeElementId, path: result.select, range: null, text: '' })
+      window.setTimeout(() => document.querySelector('.format-panel .fp-textarea')?.focus(), 0)
+    }, 0)
+  }
+  const undoStructureAction = () => {
+    window.clearTimeout(structureNoticeTimerRef.current)
+    setStructureNotice(null)
+    setPendingParts([])
+    history.undo()
+  }
+
+  // A part that was being added and is still empty leaves the page once the person works somewhere else.
+  useEffect(() => {
+    if (!pendingParts.length) return
+    const scopeOf = path => { const parts = String(path ?? '').split('.'); return ENTRY_SECTIONS.includes(parts[0]) ? parts.slice(0, 2).join('.') : parts[0] }
+    const scope = selectedResumeElement?.path ? scopeOf(selectedResumeElement.path) : null
+    const kept = pendingParts.filter(path => scope && scopeOf(path) === scope)
+    if (kept.length === pendingParts.length) return
+    // Typing on the page is saved when the page loses focus, so save what was typed into a part before it goes.
+    pendingParts.filter(path => !kept.includes(path)).forEach(path => {
+      const element = document.querySelector(`.resume-page-document [data-resume-path="${CSS.escape(path)}"]`)
+      const text = element?.textContent?.trim()
+      if (element && text && text !== element.dataset.placeholder?.trim()) handleManualResumeEdit({ path, value: readMarkedText(element) })
+    })
+    setPendingParts(kept)
+  }, [selectedResumeElement?.path]) // eslint-disable-line react-hooks/exhaustive-deps
+
   const handleBuilderResumeUpdate = next => {
     resumeDataRef.current = next
     setResumeData(next)
@@ -2057,6 +2112,7 @@ function MainPage() {
       presentation={editorPresentation}
       onProfilePhotoClick={() => profilePhotoInputRef.current?.click()}
       blankPreview={isScratchResume}
+      pendingParts={isEditorPage ? pendingParts : null}
     />
   </div>
 
@@ -2300,6 +2356,15 @@ function MainPage() {
     onResetAll={resetAllFormatting}
     layout={resumePresentation.layout}
     onLayout={layout => setResumePresentation(({ layout: _previous, ...current }) => Object.keys(layout).length ? { ...current, layout } : current)}
+    structureSlot={<StructurePanel
+      key={selectedResumeElement?.id ?? 'resume'}
+      structure={structureFor(selectedResumeElement, resumeData, resumePresentation.sections ?? {})}
+      addable={selectedResumeElement ? [] : addableSections(resumeData ?? {}, resumePresentation.sections ?? {})}
+      notice={structureNotice}
+      onAction={runStructureAction}
+      onUndo={undoStructureAction}
+      onAddLink={(target, url) => runStructureAction({ type: 'add_link', ...target, url })}
+    />}
   />
 
   return <Shell immersive studio>

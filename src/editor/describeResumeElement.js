@@ -6,7 +6,7 @@ const fieldNames = {
   name: 'Project name', description: 'Project description', techStack: 'Technologies',
   degree: 'Degree', institution: 'Institution'
 }
-const listNames = { bullets: 'bullet', details: 'detail' }
+const listNames = { bullets: 'bullet', details: 'detail', links: 'link' }
 
 /** A readable name for any element id the templates render, for the format panel and NIMBUS. */
 const letterNames = { role: 'Job title', date: 'Date', subject: 'Subject line', salutation: 'Greeting', signoff: 'Sign-off', signature: 'Signature', name: 'Your name' }
