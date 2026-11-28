@@ -47,6 +47,8 @@ export function describeNimbusOperation(operation) {
     case 'set_bullet': return `Rewrote a bullet in ${sectionItem(operation.section, operation.itemIndex)}`
     case 'remove_bullet': return `Removed “${short(operation.expect)}”`
     case 'remove_item': return `Removed ${short(operation.expect) || sectionItem(operation.section, operation.itemIndex)}`
+    case 'add_item': return `Added ${short(operation.value?.name || operation.value?.role || operation.value?.degree) || `a new ${sectionItem(operation.section, 0).replace(/ \d+$/, '')}`} to ${sectionNames[operation.section] ?? operation.section}`
+    case 'set_item_list': return `${operation.field === 'links' ? 'Set the links' : 'Set the tech stack'} for ${short(operation.expect) || sectionItem(operation.section, operation.itemIndex)}`
     case 'move_item': return `Moved ${short(operation.expect) || sectionItem(operation.section, operation.itemIndex)} to position ${Number(operation.toIndex) + 1}`
     case 'remove_list_entry': return `Removed “${short(operation.expect)}” from ${operation.target}`
     case 'remove_skill': return `Removed the skill ${operation.value}`

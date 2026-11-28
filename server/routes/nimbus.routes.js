@@ -7,6 +7,7 @@ import { env } from '../config/env.js'
 import { isProPlan } from '../../shared/plans.js'
 import { userStore } from '../db/userStore.js'
 import { BRAND } from '../../shared/brand.js'
+import { MAX_INSTRUCTION } from '../../shared/nimbusPlan.js'
 
 // Guided Pro tasks (PLAN-034, D44). Free-form requests stay free; these named tools need Pro.
 export const PRO_FEATURES = ['quantify', 'tone', 'tailor', 'one-page', 'template']
@@ -47,8 +48,8 @@ export function createNimbusRouter({ users = userStore, freePerDay = () => env.l
   // One NIMBUS turn, streamed: thinking → (plan + steps) | options | question | message → items → done.
   router.post('/turn', async (request, response) => {
     const { instruction, context, feature = null, tone = null } = request.body ?? {}
-    if (typeof instruction !== 'string' || !instruction.trim() || instruction.length > 2000) {
-      return response.status(400).json({ ok: false, error: 'Tell NIMBUS what to do (up to 2,000 characters).' })
+    if (typeof instruction !== 'string' || !instruction.trim() || instruction.length > MAX_INSTRUCTION) {
+      return response.status(400).json({ ok: false, error: `Tell NIMBUS what to do (up to ${MAX_INSTRUCTION.toLocaleString('en-US')} characters).` })
     }
     if (!context || typeof context !== 'object' || !context.resumeData) {
       return response.status(400).json({ ok: false, error: 'Open a resume before asking NIMBUS to edit it.' })

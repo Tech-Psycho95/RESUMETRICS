@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from 'react'
 import BloubAIIcon from '../BloubAIIcon.jsx'
 import { useTypewriter } from '../../nimbus/useTypewriter.js'
 import { findFont } from '../../editor/fontRegistry.js'
+import { MAX_INSTRUCTION } from '../../../shared/nimbusPlan.js'
 import './nimbus-guide.css'
 
 const placeholders = [
@@ -208,7 +209,7 @@ export default function NimbusChat({
       {tools.length > 0 && started && <button type="button" className={`nimbus-tools-toggle${showTools ? ' is-open' : ''}`} aria-expanded={showTools} aria-label="NIMBUS tools" title="Tools" disabled={!available} onClick={() => setShowTools(open => !open)}>
         <svg viewBox="0 0 20 20" aria-hidden="true"><path d="M10 4.5v11M4.5 10h11" /></svg>
       </button>}
-      <textarea ref={inputRef} value={value} rows={1} maxLength={2000} disabled={!available}
+      <textarea ref={inputRef} value={value} rows={1} maxLength={MAX_INSTRUCTION} disabled={!available}
         placeholder={available ? pending ? 'Type your answer…' : hints[placeholder % hints.length] : unavailableText} aria-label="Message NIMBUS"
         onChange={onChange}
         onInput={event => { const box = event.currentTarget; box.style.height = 'auto'; box.style.height = `${Math.min(box.scrollHeight, 150)}px`; box.classList.toggle('is-scrolling', box.scrollHeight > 150) }}

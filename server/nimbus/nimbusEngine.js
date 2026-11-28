@@ -2,7 +2,7 @@ import { readFileSync } from 'node:fs'
 import { normalizeResumeData } from '../services/resumeData.js'
 import { runStructuredTask } from '../ai/runTask.js'
 import { sourceTextOf } from '../../shared/factGuard.js'
-import { MAX_ITEMS, MAX_STEPS, validateNimbusTurn } from '../../shared/nimbusPlan.js'
+import { MAX_INSTRUCTION, MAX_ITEMS, MAX_STEPS, validateNimbusTurn } from '../../shared/nimbusPlan.js'
 import { normalizeSectionSettings } from '../../src/editor/sectionSettings.js'
 import { normalizeLayout } from '../../shared/resumeLayout.js'
 import { lintResume, summarizeFindings } from '../../shared/resumeLint.js'
@@ -46,6 +46,8 @@ CONTENT OPERATIONS (indexes exactly as in RESUME; "expect" = the CURRENT text be
 - {"type":"remove_bullet","section":"…","itemIndex":0,"bulletIndex":1,"expect":"current bullet"}
 - {"type":"replace_bullets"|"append_bullets","section":"experience|projects","itemIndex":0,"values":["..."]} · {"type":"replace_details"|"append_details","section":"education","itemIndex":0,"values":["..."]}
 - {"type":"remove_item","section":"experience|projects|education","itemIndex":2,"expect":"role or project name or degree"} · {"type":"move_item","section":"…","itemIndex":2,"toIndex":0,"expect":"…"}
+- {"type":"add_item","section":"projects","value":{"name":"","description":"","techStack":[],"bullets":[],"links":[]}} adds a NEW entry at the end ("atIndex":0 puts it first). experience value: {"role","company","location","startDate","endDate","bullets":[]}; education value: {"degree","institution","location","startDate","endDate","details":[]}. Leave out fields you have no facts for.
+- {"type":"set_item_list","section":"projects","itemIndex":0,"field":"techStack|links","values":["..."],"expect":"project name"} sets an existing project's technologies or links.
 - {"type":"append_skills"|"replace_skills","category":"languages|frameworks|tools|databases|softSkills|other","values":["..."]} · {"type":"remove_skill","category":"tools","value":"Excel"}
 - {"type":"append_list"|"replace_list","target":"certifications|achievements","values":["..."]} · {"type":"remove_list_entry","target":"certifications|achievements|languages","expect":"entry text"}
 - {"type":"set_link","linkIndex":0,"value":{"label":"","url":""}} · {"type":"append_link","value":{"label":"","url":""}} · {"type":"remove_link","linkIndex":0,"expect":"url"} · {"type":"set_footer","value":"..."}
@@ -53,6 +55,13 @@ SECTIONS (summary, experience, projects, education, skills, certifications, achi
 - {"type":"hide_section","section":"…"} (keeps the content; use this instead of deleting a whole section) · {"type":"show_section","section":"…"}
 - {"type":"rename_section","section":"…","title":"…"} · {"type":"reorder_sections","order":["experience","projects","education","skills"]}
 Text may contain [b]..[/b], [i]..[/i], [u]..[/u], [s]..[/s] marks; keep them when rewording.
+
+ADDING AN ENTRY
+- "Add this as a project", "put it under projects/experience", or pasted text about something new → add_item. Never use set_item_field on an existing entry to add a new one: that overwrites the old entry.
+- Condense pasted text into resume form, never copy it: name as given; description ONE sentence of at most 30 words (what it is, who it helps); 2–3 bullets of at most 20 words, each starting with a verb and each about a different thing the person built (most technical first).
+- techStack: only the 4–7 main technologies a recruiter scans for (languages, frameworks, platforms, databases, major services), without version numbers. Leave out linters, formatters, test runners, build tools, icon/animation/UI-kit libraries and form helpers unless the user asks for them.
+- links: copy only an address that appears in USER REQUEST; if there is none, leave links out. Never build a repository address from the project name. A new experience entry needs the role and company from the user; if either is missing, ask (mode question). Never invent dates.
+- Then a second step adds the entry's techStack technologies that SKILLS lacks (append_skills, right category), and nothing else.
 
 RULES
 - Never invent employers, roles, dates, numbers, metrics, skills, tools, links or achievements. Reword only what RESUME contains or USER REQUEST states. If a stronger version needs a fact, make it a question item.
@@ -109,7 +118,7 @@ export function promptBlocksFor(instruction, { feature } = {}) {
   if (feature) return { suggest: true, design: feature === 'template' || feature === 'one-page' }
   const suggest = SUGGEST_WORDS.test(instruction)
   const design = DESIGN_WORDS.test(instruction)
-  if (!suggest && !design && !/\b(rewrite|reword|deepen|expand|elaborate|add|change|update|shorten|stronger|strengthen|replace|delete|fix|move)\b/i.test(instruction)) return { suggest: true, design: true }
+  if (!suggest && !design && !/\b(rewrite|reword|deepen|expand|elaborate|add|change|update|shorten|stronger|strengthen|replace|delete|fix|move|put|include|insert)\b/i.test(instruction)) return { suggest: true, design: true }
   return { suggest, design }
 }
 
@@ -144,7 +153,7 @@ export function buildPrompt({ instruction, context, resume, findings, blocks = p
   const conversation = (Array.isArray(context.conversation) ? context.conversation : []).slice(-6)
     .map(message => `${message.role === 'user' ? 'USER' : 'NIMBUS'}: ${clean(message.text, 400)}`).join('\n')
   const templates = Array.isArray(context.templates) ? context.templates.slice(0, 40).map(template => `${clean(template.id, 60)} | ${clean(template.name, 60)} | ${clean(template.summary, 160)}`).join('\n') : ''
-  return `USER REQUEST:\n${clean(instruction, 2000)}
+  return `USER REQUEST:\n${clean(instruction, MAX_INSTRUCTION)}
 
 SELECTION: ${context.selection ? JSON.stringify({ id: clean(context.selection.id, 160), label: clean(context.selection.label, 60), text: clean(context.selection.text, 200), highlighted: clean(context.selection.highlighted, 200) }) : 'none'}
 

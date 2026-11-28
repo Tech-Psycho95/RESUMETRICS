@@ -6,7 +6,7 @@
 import { CONFIGURABLE_SECTIONS, MAX_SECTION_TITLE, applySectionOrder, normalizeSectionSettings } from '../src/editor/sectionSettings.js'
 import { DENSITIES, LAYOUT_MAX, LAYOUT_MIN, mergeLayout } from './resumeLayout.js'
 
-export const RESUME_CONTENT_OPERATIONS = new Set(['set_bullet', 'remove_bullet', 'remove_item', 'move_item', 'remove_list_entry', 'remove_skill', 'remove_link'])
+export const RESUME_CONTENT_OPERATIONS = new Set(['set_bullet', 'remove_bullet', 'remove_item', 'move_item', 'remove_list_entry', 'remove_skill', 'remove_link', 'add_item', 'set_item_list'])
 export const SECTION_OPERATIONS = new Set(['hide_section', 'show_section', 'rename_section', 'reorder_sections'])
 export const LAYOUT_OPERATIONS = new Set(['set_layout'])
 export const REMOVAL_OPERATIONS = new Set(['remove_bullet', 'remove_item', 'remove_list_entry', 'remove_skill', 'remove_link', 'hide_section'])
@@ -21,6 +21,41 @@ export class StaleOperationError extends Error {
 const ITEM_SECTIONS = ['experience', 'projects', 'education']
 const LIST_TARGETS = ['certifications', 'achievements', 'languages']
 const linesOf = section => section === 'education' ? 'details' : 'bullets'
+
+// What a new entry (add_item) may hold: text fields with their length limits, lists with their size limits.
+// The title field is required. Projects keep their technologies and links as lists (set_item_list changes them).
+export const ENTRY_SHAPES = Object.freeze({
+  experience: { title: 'role', text: { role: 200, company: 200, location: 200, startDate: 80, endDate: 80 }, lists: { bullets: { items: 6, max: 400 } } },
+  projects: { title: 'name', text: { name: 200, description: 600 }, lists: { bullets: { items: 6, max: 400 }, techStack: { items: 8, max: 40 }, links: { items: 3, max: 300 } } },
+  education: { title: 'degree', text: { degree: 240, institution: 240, location: 200, startDate: 80, endDate: 80 }, lists: { details: { items: 6, max: 300 } } }
+})
+const ITEM_LIST_FIELDS = { projects: ['techStack', 'links'] }
+const LINK_LIKE = /^(https?:\/\/)?[\w-]+(\.[\w-]+)+(\/\S*)?$/i
+/** A link as it would be found in pasted text: no scheme, no www, no trailing slash, lower case. */
+export const bareLink = value => String(value ?? '').trim().toLowerCase().replace(/^https?:\/\//, '').replace(/^www\./, '').replace(/\/+$/, '')
+
+// Supporting tooling a recruiter does not scan a project for: linters and formatters, icon, animation and scrolling
+// libraries, UI primitive kits, form and validation helpers, bundlers, test runners, package managers, CI.
+const MINOR_TECH = /^(eslint|prettier|biome|stylelint|lucide( icons| react)?|heroicons|font ?awesome|(framer )?motion|lenis|gsap|radix( ui)?|shadcn([/ -]ui)?|headless ?ui|zod|yup|joi|react hook form|formik|vite|webpack|rollup|esbuild|babel|tsx|jest|vitest|mocha|playwright|cypress|storybook|husky|npm|yarn|pnpm|github actions|nitro)$/i
+/** A project's tech stack as a resume shows it: no version numbers ("React 19" → "React"), no minor tooling. */
+export const tidyTechStack = values => values
+  .map(value => String(value).trim().replace(/\s+v?\d+(\.\d+)*(\.x)?$/i, '').trim())
+  .filter(value => value && !MINOR_TECH.test(value))
+
+function cleanList(value, label, { items: maxItems, max }, fail, { links = false, tech = false } = {}) {
+  if (value == null) return []
+  if (!Array.isArray(value)) fail(`${label} must be a list.`)
+  const entries = tech ? tidyTechStack(value.map(entry => cleanText(entry, label, max, fail))) : value
+  if (entries.length > maxItems) fail(`${label} can hold at most ${maxItems} entries.${tech ? ' Keep the 4–7 main technologies a recruiter looks for: languages, frameworks, platforms, databases, major services.' : ''}`)
+  const seen = new Set()
+  return entries.map(entry => cleanText(entry, label, max, fail)).filter(entry => {
+    if (links && !LINK_LIKE.test(entry)) fail(`"${entry}" in ${label} is not a link.`)
+    const key = fingerprint(entry)
+    if (seen.has(key)) return false
+    seen.add(key)
+    return true
+  })
+}
 
 /** Comparable form of a piece of resume text: no marks, lower case, single spaces, no trailing punctuation. */
 export const fingerprint = value => String(value ?? '').replace(/\[\/?[bius]\]/g, '').toLowerCase().replace(/[–—]/g, '-').replace(/\s+/g, ' ').trim().replace(/[.;,]+$/, '')
@@ -101,6 +136,33 @@ export function validateResumeOperation(op, { resumeData = {}, sections = {} } =
       if (toIndex >= list.length) fail(`toIndex must be below ${list.length}.`)
       if (toIndex === itemIndex) fail('move_item must move the entry somewhere else.')
       return { type: op.type, section, itemIndex, toIndex, expect }
+    }
+    case 'add_item': {
+      const section = sectionOf(op.section, ITEM_SECTIONS, fail)
+      const raw = op.value && typeof op.value === 'object' && !Array.isArray(op.value) ? op.value : fail('value must be the new entry, e.g. {"name":"…","description":"…"}.')
+      const shape = ENTRY_SHAPES[section]
+      const value = {}
+      for (const [field, max] of Object.entries(shape.text)) value[field] = raw[field] == null || raw[field] === '' ? '' : cleanText(raw[field], field, max, fail)
+      for (const [field, limits] of Object.entries(shape.lists)) value[field] = cleanList(raw[field], field, limits, fail, { links: field === 'links', tech: field === 'techStack' })
+      if (!value[shape.title]) fail(`A new ${section} entry needs its ${shape.title}.`)
+      // Adding never stands in for changing: an entry with the same title is edited, not added twice.
+      const same = items(section).findIndex(item => fingerprint(item?.[shape.title]) === fingerprint(value[shape.title]))
+      if (same >= 0) fail(`"${value[shape.title]}" is already ${section}[${same}]. Change that entry instead of adding it again.`)
+      const atIndex = op.atIndex == null ? items(section).length : index(op.atIndex, 'atIndex', fail)
+      if (atIndex > items(section).length) fail(`atIndex must be at most ${items(section).length}.`)
+      return { type: op.type, section, value, atIndex }
+    }
+    case 'set_item_list': {
+      const section = sectionOf(op.section, Object.keys(ITEM_LIST_FIELDS), fail)
+      if (!ITEM_LIST_FIELDS[section].includes(op.field)) fail(`field must be one of ${ITEM_LIST_FIELDS[section].join(', ')}.`)
+      const itemIndex = index(op.itemIndex, 'itemIndex', fail)
+      const list = items(section)
+      if (!list[itemIndex]) fail(`There is no ${section} entry ${itemIndex}.`)
+      const expect = cleanText(op.expect ?? itemLabel(section, list[itemIndex]), 'expect (the entry title)', 300, fail)
+      if (!itemMatches(section, list[itemIndex], expect)) fail(`expect does not match ${section}[${itemIndex}] ("${itemLabel(section, list[itemIndex])}").`)
+      const values = cleanList(op.values, 'values', ENTRY_SHAPES[section].lists[op.field], fail, { links: op.field === 'links', tech: op.field === 'techStack' })
+      if (!values.length) fail('values cannot be empty. To take them off the page the person removes them in the format panel.')
+      return { type: op.type, section, itemIndex, field: op.field, values, expect }
     }
     case 'remove_list_entry': {
       const target = sectionOf(op.target, LIST_TARGETS, fail)
@@ -195,6 +257,11 @@ export function applyResumeOperations(resumeData, operations) {
       const at = findItem(next, op)
       if (next[op.section].length <= 1) throw new StaleOperationError('That is now the only entry in the section.')
       next[op.section].splice(at, 1)
+    } else if (op.type === 'add_item') {
+      next[op.section] = Array.isArray(next[op.section]) ? next[op.section] : []
+      next[op.section].splice(Math.min(op.atIndex ?? next[op.section].length, next[op.section].length), 0, structuredClone(op.value))
+    } else if (op.type === 'set_item_list') {
+      next[op.section][findItem(next, op)][op.field] = [...op.values]
     } else if (op.type === 'move_item') {
       const at = findItem(next, op)
       const [item] = next[op.section].splice(at, 1)
