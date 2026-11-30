@@ -56,7 +56,12 @@ export function applyNimbusOperations(state, operations, { elementIds = [], font
   for (const operation of operations) {
     if (CONTENT_OPERATIONS.has(operation.type)) { contentOps.push(operation); continue }
     flushContent()
-    if (RESUME_CONTENT_OPERATIONS.has(operation.type)) { resumeData = applyResumeOperations(resumeData, [operation]); continue }
+    if (RESUME_CONTENT_OPERATIONS.has(operation.type)) {
+      resumeData = applyResumeOperations(resumeData, [operation])
+      // A new entry in a section the person removed brings that section back, or the entry would not show.
+      if (operation.type === 'add_item' && presentation.sections?.hidden?.[operation.section]) presentation = applyPresentationOperations(presentation, [{ type: 'show_section', section: operation.section }])
+      continue
+    }
     if (SECTION_OPERATIONS.has(operation.type) || LAYOUT_OPERATIONS.has(operation.type)) { presentation = applyPresentationOperations(presentation, [operation]); continue }
     if (operation.type === 'apply_marks') {
       const value = readPath(resumeData, operation.path)

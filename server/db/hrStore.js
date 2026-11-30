@@ -95,6 +95,22 @@ const toCandidate = (id, raw, index = 0) => ({
   status: CANDIDATE_STATUSES.includes(raw.status) ? raw.status : 'new',
   reason: raw.reason ?? '',
   decidedAt: toIso(raw.decidedAt),
+  createdAt: toIso(raw.createdAt),
+  // The last email HR sent this candidate (shared/hrInvite.js messageSummary), for the Shortlisted page.
+  lastMessage: raw.lastMessage ?? null,
+  messageCount: Number.isInteger(raw.messageCount) ? raw.messageCount : 0
+})
+
+const toMessage = (id, raw) => ({
+  id,
+  purpose: raw.purpose,
+  to: raw.to ?? '',
+  from: raw.from ?? null,
+  subject: raw.subject ?? '',
+  body: raw.body ?? '',
+  details: raw.details ?? {},
+  calendar: raw.calendar === true,
+  delivery: raw.delivery ?? { mode: 'demo', status: 'recorded' },
   createdAt: toIso(raw.createdAt)
 })
 
@@ -219,8 +235,10 @@ export function createHrStore({ getDb = getConnectionStore, timestamp = () => Fi
     const openingId = randomUUID()
     const batch = [[accountRef(hrId), { email, demo: true, demoExpiresAt: expiresAt, details: { ...profile }, plan: { tier: 'pro', status: 'active', term: 'demo', currentPeriodEnd: new Date(expiresAt).toISOString() }, openingsCreated: 1, sessionVersion: 0, createdAt: timestamp() }]]
     batch.push([openingsOf(hrId).doc(openingId), { ...opening, candidateCount: fixture.candidates.length, nextSerial: fixture.candidates.length, status: 'open', blind: false, weights: null, createdAt: timestamp(), updatedAt: timestamp() }])
+    // A sample may start shortlisted, so the Shortlisted page has someone on it the first time it is opened.
     fixture.candidates.forEach((candidate, index) => {
-      batch.push([candidatesOf(hrId, openingId).doc(randomUUID()), { serial: index + 1, fileName: text(candidate.fileName, 160), fileHash: '', resumeData: candidate.resumeData, parsedBy: 'ai', status: 'new', reason: '', decidedAt: null, createdAt: timestamp() }])
+      const shortlisted = candidate.status === 'shortlisted'
+      batch.push([candidatesOf(hrId, openingId).doc(randomUUID()), { serial: index + 1, fileName: text(candidate.fileName, 160), fileHash: '', resumeData: candidate.resumeData, parsedBy: 'ai', status: shortlisted ? 'shortlisted' : 'new', reason: '', decidedAt: shortlisted ? timestamp() : null, createdAt: timestamp() }])
     })
     await getDb().runTransaction(async transaction => {
       const existing = await transaction.get(accountRef(hrId))
@@ -433,6 +451,7 @@ export function createHrStore({ getDb = getConnectionStore, timestamp = () => Fi
     const ids = [...new Set(candidateIds)].slice(0, MAX_BULK)
     const openingRef = openingsOf(hrId).doc(openingId)
     let removed = 0
+    const gone = []
     await getDb().runTransaction(async transaction => {
       const opening = await transaction.get(openingRef)
       if (!opening.exists) return
@@ -440,15 +459,43 @@ export function createHrStore({ getDb = getConnectionStore, timestamp = () => Fi
       const refs = ids.map(id => candidatesOf(hrId, openingId).doc(id))
       const snapshots = []
       for (const ref of refs) snapshots.push(await transaction.get(ref))
-      snapshots.forEach((snapshot, index) => { if (snapshot.exists) { removed += 1; transaction.delete(refs[index]) } })
+      snapshots.forEach((snapshot, index) => { if (snapshot.exists) { removed += 1; gone.push(refs[index]); transaction.delete(refs[index]) } })
       if (removed) transaction.update(openingRef, { candidateCount: Math.max(0, (opening.data().candidateCount ?? removed) - removed) })
     })
+    // Deleting a document leaves its subcollections behind, so the emails sent to these candidates go separately.
+    await Promise.all(gone.map(ref => getDb().recursiveDelete(ref)))
     return { removed }
+  }
+
+  /**
+   * Records an email sent to a shortlisted candidate (messages subcollection) and keeps its summary on the candidate.
+   * Allowed on a closed opening: closing stops new applicants, and interviews still go ahead.
+   */
+  async function addMessage(hrId, openingId, candidateId, message, summary) {
+    const candidateRef = candidatesOf(hrId, openingId).doc(candidateId)
+    const ref = candidateRef.collection('messages').doc(randomUUID())
+    await getDb().runTransaction(async transaction => {
+      await readOpening(transaction, openingsOf(hrId).doc(openingId))
+      const candidate = await transaction.get(candidateRef)
+      if (!candidate.exists) throw new HrStoreError('not_found', 'This resume is no longer in the opening.')
+      if (candidate.data().status !== 'shortlisted') throw new HrStoreError('not_shortlisted', 'Only shortlisted candidates can be emailed from here. Shortlist them first.')
+      const count = Number.isInteger(candidate.data().messageCount) ? candidate.data().messageCount : 0
+      transaction.set(ref, { ...message, createdAt: timestamp() })
+      transaction.update(candidateRef, { lastMessage: summary, messageCount: count + 1 })
+    })
+    const snapshot = await ref.get()
+    return toMessage(snapshot.id, snapshot.data())
+  }
+
+  /** Every email sent to one candidate, newest first. */
+  async function listMessages(hrId, openingId, candidateId) {
+    const snapshot = await candidatesOf(hrId, openingId).doc(candidateId).collection('messages').orderBy('createdAt', 'desc').get()
+    return snapshot.docs.map(doc => toMessage(doc.id, doc.data()))
   }
 
   const deleteCandidate = (hrId, openingId, candidateId) => deleteCandidates(hrId, openingId, [candidateId])
 
-  return { getSessionState, bumpSessionVersion, replaceCredentials, createDemoAccount, deleteAccount, sweepExpiredDemos, ensureAccount, getAccount, getCredentials, registerAccount, updateDetails, listOpenings, getOpening, createOpening, updateOpening, updateOpeningSettings, deleteOpening, listCandidates, getCandidate, findDuplicate, addCandidate, decide, deleteCandidates, deleteCandidate }
+  return { getSessionState, bumpSessionVersion, replaceCredentials, createDemoAccount, deleteAccount, sweepExpiredDemos, ensureAccount, getAccount, getCredentials, registerAccount, updateDetails, listOpenings, getOpening, createOpening, updateOpening, updateOpeningSettings, deleteOpening, listCandidates, getCandidate, findDuplicate, addCandidate, decide, deleteCandidates, deleteCandidate, addMessage, listMessages }
 }
 
 export const hrStore = createHrStore()

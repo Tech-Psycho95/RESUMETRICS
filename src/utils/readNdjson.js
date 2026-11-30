@@ -16,6 +16,8 @@ export async function streamNdjson(url, { body, headers = {}, signal, onEvent })
     const payload = await response.json().catch(() => null)
     const error = new Error(payload?.error || `Request failed (${response.status}).`)
     error.status = response.status
+    error.code = payload?.code
+    error.payload = payload
     throw error
   }
   const reader = response.body.getReader()

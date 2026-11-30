@@ -405,6 +405,44 @@ try {
   assert.equal((await call('PUT', '/saved/not-a-key', { body: { job: card } })).status, 400)
   await call('DELETE', `/saved/${card.key}`)
   assert.deepEqual((await call('GET', '/saved')).body.jobs, [])
+
+  // "Did you apply?": an Apply click is remembered on the account until the person answers.
+  const posting = (n, extra = {}) => ({ title: `Role ${n}`, company: 'Wissda', url: `https://www.shine.com/jobs/${n}`, platform: 'shine', ...extra })
+  const [k1, k2, k3, k4] = ['a', 'b', 'c', 'd'].map(jobKeyOf)
+  assert.deepEqual((await call('GET', '/apply-checks')).body.checks, [])
+  assert.equal((await call('GET', '/apply-checks', { uid: 'free' })).status, 403, 'job tracker accounts only')
+  assert.equal((await call('PUT', `/apply-checks/${k1}`, { body: { job: { title: 'No link' } } })).status, 400)
+  assert.equal((await call('PUT', `/apply-checks/${k1}`, { body: { job: posting(1, { notes: 'dropped' }) } })).body.check.job.title, 'Role 1')
+  await call('PUT', `/apply-checks/${k2}`, { body: { job: posting(2) } })
+  await call('PUT', `/apply-checks/${k1}`, { body: { job: posting(1) } })
+  assert.deepEqual((await call('GET', '/apply-checks')).body.checks.map(check => check.key), [k1, k2], 'opening again moves it to the front, once')
+  assert.equal((await call('GET', '/apply-checks')).body.checks[0].job.notes, undefined, 'only display fields are kept')
+  // "No": stop asking, nothing saved.
+  assert.equal((await call('POST', `/apply-checks/${k2}/answer`, { body: { answer: 'no' } })).body.job, null)
+  assert.equal((await call('POST', `/apply-checks/${k1}/answer`, { body: { answer: 'maybe' } })).status, 400)
+  // "Yes": into My applications as Applied, with the date; the question is gone and is not asked again.
+  const yes = (await call('POST', `/apply-checks/${k1}/answer`, { body: { answer: 'applied' } })).body.job
+  assert.deepEqual([yes.key, yes.status, yes.title], [k1, 'applied', 'Role 1'])
+  assert.ok(yes.appliedAt)
+  assert.deepEqual((await call('GET', '/apply-checks')).body.checks, [])
+  assert.equal((await call('POST', `/apply-checks/${k1}/answer`, { body: { answer: 'applied' } })).status, 404, 'already answered (another tab or device)')
+  assert.equal((await call('PUT', `/apply-checks/${k1}`, { body: { job: posting(1) } })).body.check, null, 'already applied for: nothing to ask')
+  // A job saved with the heart moves from Saved to Applied; an interview is never moved back.
+  await call('PUT', `/saved/${k3}`, { body: { job: posting(3) } })
+  await call('PUT', `/apply-checks/${k3}`, { body: { job: posting(3) } })
+  assert.equal((await call('POST', `/apply-checks/${k3}/answer`, { body: { answer: 'applied' } })).body.job.status, 'applied')
+  await call('PUT', `/apply-checks/${k4}`, { body: { job: posting(4) } })
+  await call('PUT', `/saved/${k4}`, { body: { job: posting(4) } })
+  await call('PATCH', `/saved/${k4}`, { body: { status: 'interview' } })
+  assert.deepEqual((await call('GET', '/apply-checks')).body.checks, [], 'a job already at interview is not asked about')
+  assert.equal((await call('POST', `/apply-checks/${k4}/answer`, { body: { answer: 'applied' } })).body.job.status, 'interview')
+  // The last 20 openings, for a month.
+  for (let n = 0; n < 22; n++) await call('PUT', `/apply-checks/${jobKeyOf(`many-${n}`)}`, { body: { job: posting(`many-${n}`) } })
+  const many = (await call('GET', '/apply-checks')).body.checks
+  assert.equal(many.length, 20)
+  assert.equal(many[0].job.title, 'Role many-21', 'newest first')
+  clock += 31 * 86_400_000
+  assert.deepEqual((await call('GET', '/apply-checks')).body.checks, [], 'forgotten after a month')
 } finally {
   server.close()
 }

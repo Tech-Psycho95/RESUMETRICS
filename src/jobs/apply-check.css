@@ -1,0 +1,16 @@
+/* "Did you apply?" card (src/jobs/ApplyCheck.jsx): bottom-right, above the page, never blocking it. */
+.apply-check { position: fixed; right: 24px; bottom: 24px; z-index: 320; width: min(380px, calc(100vw - 32px)); padding: 16px 18px; border: 1px solid var(--accent-border); border-radius: 16px; color: #172033; background: #fff; box-shadow: 0 22px 48px -22px rgba(23, 32, 51, .45), 0 2px 6px rgba(23, 32, 51, .06); animation: apply-check-in .22s ease-out; }
+.apply-check-eyebrow { display: flex; justify-content: space-between; gap: 8px; margin: 0 0 10px; color: var(--accent-ink); font-size: 12px; font-weight: 650; letter-spacing: .01em; }
+.apply-check-head { display: flex; align-items: center; gap: 12px; }
+.apply-check-head img, .apply-check-initial { flex: none; width: 36px; height: 36px; border-radius: 10px; object-fit: contain; background: var(--accent-softer); }
+.apply-check-initial { display: grid; place-items: center; color: var(--accent-ink); font-weight: 750; text-transform: uppercase; }
+.apply-check h3 { margin: 0; font-size: 15px; font-weight: 500; line-height: 1.35; }
+.apply-check h3 b { font-weight: 700; }
+.apply-check-sub { margin: 8px 0 14px; color: #5b6478; font-size: 12.5px; }
+.apply-check-actions { display: flex; flex-wrap: wrap; gap: 8px; }
+.apply-check-error { margin: 10px 0 0; color: var(--danger-strong, #c0263c); font-size: 12.5px; }
+[data-resolved-theme="dark"] .apply-check { color: #edf1ff; background: #151d2f; border-color: #36415c; }
+[data-resolved-theme="dark"] .apply-check-sub { color: #aab3c8; }
+@keyframes apply-check-in { from { opacity: 0; transform: translateY(10px); } to { opacity: 1; transform: none; } }
+@media (prefers-reduced-motion: reduce) { .apply-check { animation: none; } }
+@media (max-width: 560px) { .apply-check { right: 16px; bottom: 16px; } }

@@ -1,5 +1,7 @@
 const validColors = value => typeof value === 'string' && (/^#[0-9a-f]{3,8}$/i.test(value) || /^rgb(a)?\(/.test(value))
-const validStyleProperties = new Set(['fontFamily', 'fontSize', 'fontWeight', 'fontStyle', 'textDecoration', 'color', 'textAlign', 'lineHeight', 'letterSpacing', 'fontScale', 'marginTop', 'marginBottom', 'paddingTop', 'paddingBottom', 'gap', 'backgroundColor', 'borderColor', 'borderWidth', 'borderRadius', 'visibility', 'width', 'height', 'objectFit', 'objectPosition', 'pageSize', 'density', 'spacing', 'alignment'])
+const validStyleProperties = new Set(['fontFamily', 'fontSize', 'fontWeight', 'fontStyle', 'textDecoration', 'color', 'textAlign', 'lineHeight', 'letterSpacing', 'fontScale', 'marginTop', 'marginBottom', 'paddingTop', 'paddingBottom', 'gap', 'backgroundColor', 'borderColor', 'borderWidth', 'borderRadius', 'visibility', 'width', 'height', 'objectFit', 'objectPosition', 'pageSize', 'density', 'spacing', 'alignment', 'offsetX', 'offsetY', 'offsetTemplate'])
+// A moved element (src/editor/elementMove.js): offsets in A4 px, kept to the template they were made in.
+const MAX_OFFSET = 400
 
 const readPath = (target, path) => path.split('.').reduce((value, key) => value?.[key], target)
 const writePath = (target, path, value) => {
@@ -33,6 +35,8 @@ export function applyResumeEditingOperations(document, operations = []) {
         if (value === null) return
         if ((property === 'color' || property.endsWith('Color')) && !validColors(value)) throw new ResumeEditingError(`Invalid color for ${property}`)
         if (property === 'fontSize' && (!Number.isFinite(value) || value < 7 || value > 48)) throw new ResumeEditingError('Font size must be between 7 and 48.')
+        if ((property === 'offsetX' || property === 'offsetY') && (!Number.isFinite(value) || Math.abs(value) > MAX_OFFSET)) throw new ResumeEditingError(`A move must be at most ${MAX_OFFSET}px.`)
+        if (property === 'offsetTemplate' && (typeof value !== 'string' || !value || value.length > 80)) throw new ResumeEditingError('A move needs its template.')
       })
       const merged = { ...(next.presentation.elementOverrides[operation.target] ?? {}), ...operation.changes }
       Object.keys(merged).forEach(property => { if (merged[property] === null) delete merged[property] })

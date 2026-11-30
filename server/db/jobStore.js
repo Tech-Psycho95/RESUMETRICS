@@ -5,11 +5,19 @@ import { JOB_STATUSES } from '../../shared/jobMatch.js'
 // Job tracker data:
 //   users/{uid}/jobTracker/state  { day, searches, lastSearch }   today's fresh-search count and the last results
 //   users/{uid}/savedJobs/{key}    a posting the person saved, with its application status and notes
+//   users/{uid}/jobTracker/applyChecks  { checks: [{ key, job, openedAt }] }  postings opened with "Apply" that the
+//                                  app still has to ask about ("Did you apply?"), newest first
 //   jobCache/{hash}                raw results for one set of search terms, shared by everyone (no personal data)
 //   salaryCache/{hash}             median pay for a company or role and place (no personal data)
 export { JOB_STATUSES }
 export const SAVED_JOB_LIMIT = 300
 export const JOB_KEY = /^[a-f0-9]{24}$/
+// "Did you apply?" questions: the last few postings opened, each asked about for a month at most.
+export const APPLY_CHECK_LIMIT = 20
+export const APPLY_CHECK_DAYS = 30
+export const APPLY_ANSWERS = ['applied', 'no']
+// Past "saved", an application has already happened, so there is nothing to ask.
+const ANSWERED_STATUSES = new Set(['applied', 'interview', 'offer', 'rejected'])
 
 export class JobStoreError extends Error {
   constructor(code, message, extra = {}) {
@@ -154,7 +162,57 @@ export function createJobStore({ getDb = getConnectionStore, now = () => Date.no
     await savedFor(uid).doc(key).delete()
   }
 
-  return { getState, takeSearch, saveLastSearch, updateLastSearch, getCached, putCached, getSalary, putSalary, listSaved, saveJob, updateSaved, deleteSaved }
+  // ---- "Did you apply?" ----
+  const checksRef = uid => getDb().collection('users').doc(uid).collection('jobTracker').doc('applyChecks')
+  const fresh = check => Number.isFinite(Date.parse(check?.openedAt)) && now() - Date.parse(check.openedAt) < APPLY_CHECK_DAYS * 86_400_000
+  const readChecks = snapshot => (snapshot.exists && Array.isArray(snapshot.data().checks) ? snapshot.data().checks : []).filter(fresh)
+  const alreadyApplied = snapshot => snapshot.exists && ANSWERED_STATUSES.has(snapshot.data().status)
+
+  /** The postings still to ask about, newest first: not older than a month, and not already past "saved". */
+  async function listApplyChecks(uid) {
+    const checks = readChecks(await checksRef(uid).get())
+    const saved = await Promise.all(checks.map(check => savedFor(uid).doc(check.key).get()))
+    return checks.filter((_, index) => !alreadyApplied(saved[index]))
+  }
+
+  /**
+   * Remembers that the person opened a posting to apply, so the app can ask later (on any device). Opening it again
+   * moves it to the front. Resolves the check, or null when the job is already applied for.
+   */
+  async function addApplyCheck(uid, key, job) {
+    const clean = validateSavedJob(job)
+    const ref = checksRef(uid)
+    return getDb().runTransaction(async transaction => {
+      const [snapshot, saved] = await Promise.all([transaction.get(ref), transaction.get(savedFor(uid).doc(key))])
+      if (alreadyApplied(saved)) return null
+      const check = { key, job: clean, openedAt: new Date(now()).toISOString() }
+      const checks = [check, ...readChecks(snapshot).filter(item => item.key !== key)].slice(0, APPLY_CHECK_LIMIT)
+      transaction.set(ref, { checks })
+      return check
+    })
+  }
+
+  /**
+   * The person's answer. "applied": the posting joins My applications as Applied (one already saved moves there, but
+   * an interview or offer is never moved back). "no": stop asking. Either way the question is gone.
+   * Resolves the saved job for "applied", else null.
+   */
+  async function answerApplyCheck(uid, key, answer) {
+    if (!APPLY_ANSWERS.includes(answer)) throw new JobStoreError('invalid', `answer must be one of ${APPLY_ANSWERS.join(', ')}.`)
+    const ref = checksRef(uid)
+    const check = await getDb().runTransaction(async transaction => {
+      const checks = readChecks(await transaction.get(ref))
+      const found = checks.find(item => item.key === key)
+      if (!found) throw new JobStoreError('not_found', 'This job was already answered.')
+      transaction.set(ref, { checks: checks.filter(item => item.key !== key) })
+      return found
+    })
+    if (answer !== 'applied') return null
+    const saved = await saveJob(uid, key, check.job)
+    return saved.status === 'saved' ? updateSaved(uid, key, { status: 'applied' }) : saved
+  }
+
+  return { getState, takeSearch, saveLastSearch, updateLastSearch, getCached, putCached, getSalary, putSalary, listSaved, saveJob, updateSaved, deleteSaved, listApplyChecks, addApplyCheck, answerApplyCheck }
 }
 
 export const jobStore = createJobStore()

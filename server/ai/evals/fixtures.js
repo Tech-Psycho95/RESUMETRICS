@@ -46,3 +46,11 @@ export const letters = {
     ]
   }
 }
+
+// A few templates for the "Suggest templates" feature (ids only need to be consistent within the eval).
+export const templates = [
+  { id: 'receive', name: 'ReCeiVe', summary: 'Two-column modern layout with a sidebar for skills.' },
+  { id: 'navy-professional', name: 'Navy Professional', summary: 'Classic single column with navy headings, suits most fields.' },
+  { id: 'curve-academic', name: 'Curve Academic', summary: 'Academic CV with room for coursework and publications.' },
+  { id: 'developer', name: 'Developer CV', summary: 'Compact technical layout with a skills grid.' }
+]

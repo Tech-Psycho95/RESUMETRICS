@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
-import { Link, useNavigate, useParams } from 'react-router-dom'
+import { Link, useNavigate, useParams, useSearchParams } from 'react-router-dom'
 import { HR_CATEGORY_LABELS, STATUS_LABELS } from '../../shared/hrScoring.js'
 import { extractResumeDocument } from '../utils/extractResumeDocument.js'
 import { hrApi } from './hrApi.js'
@@ -99,7 +99,9 @@ export default function HrOpening() {
   const [error, setError] = useState('')
   const [notice, setNotice] = useState('')
   const [sort, setSort] = useState('score')
-  const [activeId, setActiveId] = useState(null)
+  const [searchParams] = useSearchParams()
+  // The Shortlisted page links to a resume as ?candidate=<id>, which opens its breakdown panel.
+  const [activeId, setActiveId] = useState(() => searchParams.get('candidate'))
   const [selected, setSelected] = useState(() => new Set())
   const [filters, setFilters] = useState(NO_FILTERS)
   const [dialog, setDialog] = useState(null)          // 'weights' | 'compare'
@@ -200,6 +202,7 @@ export default function HrOpening() {
           <button className="hr-btn hr-btn--ghost" type="button" onClick={() => setConfirm(null)}>Cancel</button>
         </span>
         : <>
+          {counts.shortlisted > 0 && <Link className="hr-btn hr-btn--ghost" to={`/hr/shortlisted?opening=${encodeURIComponent(openingId)}`} title="Contact details of everyone shortlisted here"><Icon name="shortlist" />View shortlist</Link>}
           <button className="hr-btn hr-btn--ghost" type="button" onClick={() => hrApi.exportShortlist(openingId).catch(problem => setError(problem.message))} disabled={!counts.shortlisted} title={counts.shortlisted ? 'Download the shortlist as a CSV file' : 'Shortlist someone first'}>Export shortlist</button>
           <button className="hr-btn hr-btn--ghost" type="button" onClick={() => setDialog('weights')}>Scoring weights</button>
           {!closed && <Link className="hr-btn hr-btn--ghost" to={`/hr/openings/${openingId}/edit`}>Edit job</Link>}
@@ -328,7 +331,7 @@ export default function HrOpening() {
 
     {notice && <p className="hr-toast" role="status">{notice}</p>}
 
-    {activeId && <CandidatePanel openingId={openingId} candidateId={activeId} rank={ranks.get(activeId)} order={rows.map(row => row.id)} blind={blind} closed={closed}
+    {activeId && <CandidatePanel openingId={openingId} opening={opening} candidateId={activeId} rank={ranks.get(activeId)} order={rows.map(row => row.id)} blind={blind} closed={closed}
       onNavigate={setActiveId} onClose={() => setActiveId(null)} onDecide={decideFromPanel}
       onRemoved={() => { setActiveId(null); load(); setNotice('Resume removed.') }} />}
     {dialog === 'weights' && <WeightsPanel opening={opening} onClose={() => setDialog(null)} onSave={weightsValue => changeSettings({ weights: weightsValue }).then(() => setNotice(weightsValue ? 'Weights saved; resumes re-ranked.' : 'Default weights restored.'))} />}

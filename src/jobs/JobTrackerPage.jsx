@@ -4,6 +4,7 @@ import { usePlan } from '../context/PlanContext.jsx'
 import { deleteSavedJob, getLatestJobSearch, listResumes, listSavedJobs, loadJobBoard, saveJob, searchJobs, updateSavedJob } from '../utils/userApi.js'
 import { FIT, JOB_STATUSES, PLATFORMS, PLATFORM_NAMES, buildSearchProfile, jobIdentity, splitByFit } from '../../shared/jobMatch.js'
 import { ALL_INDIA, COUNTRIES, INDIA_STATES, searchLocationOf, stateNear } from '../../shared/indiaLocations.js'
+import { ApplyCheckCard, useApplyChecks } from './ApplyCheck.jsx'
 import './jobs.css'
 
 // Job tracker (Pro): openings matched to a saved resume, one row per job board, and a board of saved applications.
@@ -17,6 +18,8 @@ const BOARD_LOGOS = {
   internshala: '/boards/internshala.png', wellfound: '/boards/wellfound.png', instahyre: '/boards/instahyre.jpg', cutshort: '/boards/cutshort.png', apna: '/boards/apna.png', shine: '/boards/shine.png'
 }
 const TOP_PICKS = 3
+/** The display fields kept for a posting (saved jobs and "Did you apply?" questions; server/db/jobStore.js checks them). */
+const savedDraft = (job, resumeId) => ({ key: job.key, title: job.title, company: job.company, location: job.location, logo: job.logo, url: job.url, platform: job.platform, type: job.type, salary: typeof job.salary === 'string' ? job.salary : job.salary ? `${job.salary.text}${job.salary.kind === 'posted' ? '' : ' (est.)'}` : '', postedAt: job.postedAt, score: job.score, resumeId: resumeId ?? null, status: 'saved', notes: '' })
 const openingOf = job => jobIdentity(job) || job.key
 // Boards load after the main search, this many at a time (context.dev's free plan reads two pages at once).
 const BOARDS_AT_ONCE = 2
@@ -99,7 +102,7 @@ function ScoreRing({ score }) {
   </span>
 }
 
-function JobCard({ job, rowName, saved, highest, reason, onToggleSave }) {
+function JobCard({ job, rowName, saved, highest, reason, onToggleSave, onApply }) {
   const tags = [job.type, job.experience].filter(Boolean)
   return <article className={`job-card${highest ? ' is-highest' : ''}${reason ? ' is-worth' : ''}`}>
     {highest && <HighestBadge />}
@@ -123,13 +126,13 @@ function JobCard({ job, rowName, saved, highest, reason, onToggleSave }) {
     </div>
     <footer>
       <span className="job-via" title={boardName(job.platform, job.url)}><PlatformMark platform={job.platform} size="sm" />via {boardName(job.platform, job.url)}</span>
-      <a className="btn btn-primary btn-sm" href={job.url} target="_blank" rel="noopener noreferrer">Apply <ArrowOut /></a>
+      <a className="btn btn-primary btn-sm" href={job.url} target="_blank" rel="noopener noreferrer" onClick={() => onApply?.(job)}>Apply <ArrowOut /></a>
     </footer>
   </article>
 }
 
 /** The best-scoring jobs across every board, each with an apply link for every board that lists it. */
-function TopMatches({ picks, savedKeys, onToggleSave }) {
+function TopMatches({ picks, savedKeys, onToggleSave, onApply }) {
   return <section className="jobs-top" aria-labelledby="jobs-top-title">
     <header>
       <h2 id="jobs-top-title">Best matches for you</h2>
@@ -149,7 +152,7 @@ function TopMatches({ picks, savedKeys, onToggleSave }) {
         <JobFacts job={job} />
         {job.matched.length > 0 && <ul className="job-skills" aria-label="Your matching skills">{job.matched.slice(0, 5).map(skill => <li key={skill}>{skill}</li>)}</ul>}
         <div className="top-card-actions">
-          {links.slice(0, 3).map(link => <a key={link.platform} className="top-apply" href={link.url} target="_blank" rel="noopener noreferrer"><PlatformMark platform={link.platform} size="sm" />Apply on {boardName(link.platform, link.url)}<ArrowOut /></a>)}
+          {links.slice(0, 3).map(link => <a key={link.platform} className="top-apply" href={link.url} target="_blank" rel="noopener noreferrer" onClick={() => onApply?.({ ...job, platform: link.platform, url: link.url })}><PlatformMark platform={link.platform} size="sm" />Apply on {boardName(link.platform, link.url)}<ArrowOut /></a>)}
           <button type="button" className={`job-save${savedKeys.has(job.key) ? ' is-saved' : ''}`} aria-pressed={savedKeys.has(job.key)} aria-label={savedKeys.has(job.key) ? `Remove ${job.title} from saved jobs` : `Save ${job.title}`} onClick={() => onToggleSave({ ...job, platform: links[0].platform, url: links[0].url })}><Heart filled={savedKeys.has(job.key)} /></button>
         </div>
       </article>)}
@@ -157,7 +160,7 @@ function TopMatches({ picks, savedKeys, onToggleSave }) {
   </section>
 }
 
-function PlatformRow({ row, savedKeys, highestKey, onToggleSave }) {
+function PlatformRow({ row, savedKeys, highestKey, onToggleSave, onApply }) {
   const railRef = useRef(null)
   const [edges, setEdges] = useState({ start: true, end: true })
   const update = useCallback(() => {
@@ -185,7 +188,7 @@ function PlatformRow({ row, savedKeys, highestKey, onToggleSave }) {
       </div>}
     </header>
     <div className="jobs-rail" ref={railRef} onScroll={update}>
-      {row.jobs.map(job => <JobCard key={`${row.platform}-${job.key}`} job={job} rowName={row.name} saved={savedKeys.has(job.key)} highest={job.key === highestKey} onToggleSave={onToggleSave} />)}
+      {row.jobs.map(job => <JobCard key={`${row.platform}-${job.key}`} job={job} rowName={row.name} saved={savedKeys.has(job.key)} highest={job.key === highestKey} onToggleSave={onToggleSave} onApply={onApply} />)}
     </div>
   </section>
 }
@@ -194,7 +197,7 @@ function PlatformRow({ row, savedKeys, highestKey, onToggleSave }) {
  * Below the best matches: jobs that aren't a perfect fit for the resume but are realistic, each with why it's worth
  * a look, and the long shots behind "Show more".
  */
-function WorthATry({ worth, longShots, savedKeys, onToggleSave }) {
+function WorthATry({ worth, longShots, savedKeys, onToggleSave, onApply }) {
   const [showAll, setShowAll] = useState(false)
   if (!worth.length && !longShots.length) return null
   const shown = showAll ? [...worth, ...longShots] : worth
@@ -204,7 +207,7 @@ function WorthATry({ worth, longShots, savedKeys, onToggleSave }) {
       <p>Not a perfect fit for your resume, but realistic: a related role, or most of the skills with a few to learn.</p>
     </header>
     {shown.length > 0 && <div className="jobs-worth-grid">
-      {shown.map(({ job, links, reason }) => <JobCard key={`worth-${job.key}`} job={{ ...job, platform: links[0].platform, url: links[0].url }} rowName={PLATFORM_NAMES[links[0].platform] ?? ''} reason={reason} saved={savedKeys.has(job.key)} onToggleSave={onToggleSave} />)}
+      {shown.map(({ job, links, reason }) => <JobCard key={`worth-${job.key}`} job={{ ...job, platform: links[0].platform, url: links[0].url }} rowName={PLATFORM_NAMES[links[0].platform] ?? ''} reason={reason} saved={savedKeys.has(job.key)} onToggleSave={onToggleSave} onApply={onApply} />)}
     </div>}
     {longShots.length > 0 && <button type="button" className="btn btn-secondary btn-sm jobs-worth-more" onClick={() => setShowAll(value => !value)} aria-expanded={showAll}>
       {showAll ? 'Show fewer' : `Show ${longShots.length} more (long shots under ${FIT.worth}%)`}
@@ -212,7 +215,7 @@ function WorthATry({ worth, longShots, savedKeys, onToggleSave }) {
   </section>
 }
 
-function ApplicationsBoard({ jobs, onStatus, onNotes, onRemove }) {
+function ApplicationsBoard({ jobs, onStatus, onNotes, onRemove, onApply }) {
   const [openNotes, setOpenNotes] = useState(null)
   if (!jobs.length) return <div className="jobs-empty">
     <Heart />
@@ -240,7 +243,7 @@ function ApplicationsBoard({ jobs, onStatus, onNotes, onRemove }) {
             ? <textarea className="board-notes" autoFocus defaultValue={job.notes} maxLength={2000} placeholder="Recruiter, interview date, follow-ups…" aria-label={`Notes for ${job.title}`} onBlur={event => { setOpenNotes(null); if (event.target.value !== job.notes) onNotes(job, event.target.value) }} />
             : job.notes && <p className="board-note-text">{job.notes}</p>}
           <div className="board-actions">
-            <a className="btn btn-secondary btn-sm" href={job.url} target="_blank" rel="noopener noreferrer">Open <ArrowOut /></a>
+            <a className="btn btn-secondary btn-sm" href={job.url} target="_blank" rel="noopener noreferrer" onClick={() => { if (job.status === 'saved') onApply?.(job) }}>Open <ArrowOut /></a>
             <button type="button" className="btn btn-ghost btn-sm" onClick={() => setOpenNotes(openNotes === job.key ? null : job.key)}>{job.notes ? 'Edit notes' : 'Add notes'}</button>
             <button type="button" className="btn btn-ghost btn-sm board-remove" onClick={() => onRemove(job)} aria-label={`Remove ${job.title}`}>Remove</button>
           </div>
@@ -386,6 +389,16 @@ export default function JobTrackerPage() {
     return () => clearTimeout(timer)
   }, [toast])
 
+  // "Did you apply?" (src/jobs/ApplyCheck.jsx): every Apply button remembers the posting; a "Yes" files it as Applied.
+  const applyChecks = useApplyChecks({
+    enabled: pro,
+    onApplied: job => {
+      setSaved(current => current.some(item => item.key === job.key) ? current.map(item => (item.key === job.key ? job : item)) : [job, ...current])
+      setToast('Added to My applications as Applied')
+    }
+  })
+  const recordApply = job => applyChecks.record(job.key, savedDraft(job, job.resumeId ?? search?.resumeId))
+
   const savedKeys = useMemo(() => new Set(saved.map(job => job.key)), [saved])
   // Searches saved before search pages were dropped can hold rows with no jobs.
   const allRows = useMemo(() => (search?.rows ?? []).filter(row => row.jobs?.length), [search])
@@ -417,7 +430,7 @@ export default function JobTrackerPage() {
       try { await deleteSavedJob(job.key) } catch (failure) { setSaved(previous); setToast(failure.message || 'Could not remove this job.') }
       return
     }
-    const draft = { key: job.key, title: job.title, company: job.company, location: job.location, logo: job.logo, url: job.url, platform: job.platform, type: job.type, salary: typeof job.salary === 'string' ? job.salary : job.salary ? `${job.salary.text}${job.salary.kind === 'posted' ? '' : ' (est.)'}` : '', postedAt: job.postedAt, score: job.score, resumeId: search?.resumeId ?? null, status: 'saved', notes: '' }
+    const draft = savedDraft(job, search?.resumeId)
     setSaved(current => [draft, ...current])
     try {
       const stored = await saveJob(job.key, draft)
@@ -512,7 +525,7 @@ export default function JobTrackerPage() {
     </div>
 
     {tab === 'applications'
-      ? <div role="tabpanel"><ApplicationsBoard jobs={saved} onStatus={(job, value) => changeSaved(job, { status: value })} onNotes={(job, notes) => changeSaved(job, { notes })} onRemove={removeSaved} /></div>
+      ? <div role="tabpanel"><ApplicationsBoard jobs={saved} onStatus={(job, value) => changeSaved(job, { status: value })} onNotes={(job, notes) => changeSaved(job, { notes })} onRemove={removeSaved} onApply={recordApply} /></div>
       : <div role="tabpanel" aria-busy={searching}>
         {error && <p className="jobs-alert" role="alert">{error}{resumeId && <button type="button" className="btn btn-secondary btn-sm" onClick={() => run(resumeId, form)}>Try again</button>}</p>}
         {noResumes && <div className="jobs-empty">
@@ -533,8 +546,8 @@ export default function JobTrackerPage() {
             {search.profile.skills.length > 0 && <ul className="jobs-profile-skills" aria-label="Skills used for matching">{search.profile.skills.slice(0, 8).map(skill => <li key={skill}>{skill}</li>)}</ul>}
           </div>
           {search.failures.length > 0 && <p className="jobs-partial">Some boards didn’t answer this time ({search.failures.join(', ')}). The rest are below.</p>}
-          {picks.length > 0 && <TopMatches picks={picks} savedKeys={savedKeys} onToggleSave={toggleSave} />}
-          {rows.map(row => <PlatformRow key={row.platform} row={row} savedKeys={savedKeys} highestKey={highestKey} onToggleSave={toggleSave} />)}
+          {picks.length > 0 && <TopMatches picks={picks} savedKeys={savedKeys} onToggleSave={toggleSave} onApply={recordApply} />}
+          {rows.map(row => <PlatformRow key={row.platform} row={row} savedKeys={savedKeys} highestKey={highestKey} onToggleSave={toggleSave} onApply={recordApply} />)}
           {pendingBoards.length > 0 && <div className="jobs-skeleton jobs-skeleton-boards" role="status" aria-label={`Reading ${pendingBoards.map(id => PLATFORM_NAMES[id] ?? id).join(', ')}`}>
             {pendingBoards.map(id => <div key={id} className="jobs-skeleton-row">
               <p className="jobs-skeleton-label"><PlatformMark platform={id} />Reading {PLATFORM_NAMES[id] ?? id}…</p>
@@ -544,9 +557,10 @@ export default function JobTrackerPage() {
           {!rows.length && !pendingBoards.length && (worth.length || longShots.length
             ? <p className="jobs-partial">No strong matches for this search yet. The jobs below are worth a try, or widen the role, state or date range.</p>
             : <div className="jobs-empty"><SearchIcon /><h3>No openings for this search</h3><p>Try a broader role, another state, or a longer date range.</p></div>)}
-          <WorthATry worth={worth} longShots={longShots} savedKeys={savedKeys} onToggleSave={toggleSave} />
+          <WorthATry worth={worth} longShots={longShots} savedKeys={savedKeys} onToggleSave={toggleSave} onApply={recordApply} />
         </>}
       </div>}
     {toast && <p className="jobs-toast" role="status">{toast}</p>}
+    <ApplyCheckCard checks={applyChecks.checks} onAnswer={applyChecks.answer} busy={applyChecks.busy} error={applyChecks.error} />
   </div>
 }

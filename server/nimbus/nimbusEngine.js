@@ -2,11 +2,14 @@ import { readFileSync } from 'node:fs'
 import { normalizeResumeData } from '../services/resumeData.js'
 import { runStructuredTask } from '../ai/runTask.js'
 import { sourceTextOf } from '../../shared/factGuard.js'
-import { MAX_ITEMS, MAX_STEPS, validateNimbusTurn } from '../../shared/nimbusPlan.js'
+import { MAX_INSTRUCTION, MAX_ITEMS, MAX_STEPS, validateNimbusTurn } from '../../shared/nimbusPlan.js'
 import { normalizeSectionSettings } from '../../src/editor/sectionSettings.js'
 import { normalizeLayout } from '../../shared/resumeLayout.js'
 import { lintResume, summarizeFindings } from '../../shared/resumeLint.js'
 import { BRAND } from '../../shared/brand.js'
+import { NimbusPlanError } from '../../shared/nimbusPlan.js'
+import { fingerprint } from '../../shared/nimbusResumeOps.js'
+import { featureInstruction } from '../../shared/nimbusFeatures.js'
 
 const catalogue = JSON.parse(readFileSync(new URL('../../src/fonts/fontCatalogue.json', import.meta.url), 'utf8'))
 const fontIds = new Set(catalogue.map(font => font.id))
@@ -46,6 +49,8 @@ CONTENT OPERATIONS (indexes exactly as in RESUME; "expect" = the CURRENT text be
 - {"type":"remove_bullet","section":"…","itemIndex":0,"bulletIndex":1,"expect":"current bullet"}
 - {"type":"replace_bullets"|"append_bullets","section":"experience|projects","itemIndex":0,"values":["..."]} · {"type":"replace_details"|"append_details","section":"education","itemIndex":0,"values":["..."]}
 - {"type":"remove_item","section":"experience|projects|education","itemIndex":2,"expect":"role or project name or degree"} · {"type":"move_item","section":"…","itemIndex":2,"toIndex":0,"expect":"…"}
+- {"type":"add_item","section":"projects","value":{"name":"","description":"","techStack":[],"bullets":[],"links":[]}} adds a NEW entry at the end ("atIndex":0 puts it first). experience value: {"role","company","location","startDate","endDate","bullets":[]}; education value: {"degree","institution","location","startDate","endDate","details":[]}. Leave out fields you have no facts for.
+- {"type":"set_item_list","section":"projects","itemIndex":0,"field":"techStack|links","values":["..."],"expect":"project name"} sets an existing project's technologies or links.
 - {"type":"append_skills"|"replace_skills","category":"languages|frameworks|tools|databases|softSkills|other","values":["..."]} · {"type":"remove_skill","category":"tools","value":"Excel"}
 - {"type":"append_list"|"replace_list","target":"certifications|achievements","values":["..."]} · {"type":"remove_list_entry","target":"certifications|achievements|languages","expect":"entry text"}
 - {"type":"set_link","linkIndex":0,"value":{"label":"","url":""}} · {"type":"append_link","value":{"label":"","url":""}} · {"type":"remove_link","linkIndex":0,"expect":"url"} · {"type":"set_footer","value":"..."}
@@ -53,6 +58,13 @@ SECTIONS (summary, experience, projects, education, skills, certifications, achi
 - {"type":"hide_section","section":"…"} (keeps the content; use this instead of deleting a whole section) · {"type":"show_section","section":"…"}
 - {"type":"rename_section","section":"…","title":"…"} · {"type":"reorder_sections","order":["experience","projects","education","skills"]}
 Text may contain [b]..[/b], [i]..[/i], [u]..[/u], [s]..[/s] marks; keep them when rewording.
+
+ADDING AN ENTRY
+- "Add this as a project", "put it under projects/experience", or pasted text about something new → add_item. Never use set_item_field on an existing entry to add a new one: that overwrites the old entry.
+- Condense pasted text into resume form, never copy it: name as given; description ONE sentence of at most 30 words (what it is, who it helps); 2–3 bullets of at most 20 words, each starting with a verb and each about a different thing the person built (most technical first).
+- techStack: only the 4–7 main technologies a recruiter scans for (languages, frameworks, platforms, databases, major services), without version numbers. Leave out linters, formatters, test runners, build tools, icon/animation/UI-kit libraries and form helpers unless the user asks for them.
+- links: copy only an address that appears in USER REQUEST; if there is none, leave links out. Never build a repository address from the project name. A new experience entry needs the role and company from the user; if either is missing, ask (mode question). Never invent dates.
+- Then a second step adds the entry's techStack technologies that SKILLS lacks (append_skills, right category), and nothing else.
 
 RULES
 - Never invent employers, roles, dates, numbers, metrics, skills, tools, links or achievements. Reword only what RESUME contains or USER REQUEST states. If a stronger version needs a fact, make it a question item.
@@ -109,18 +121,64 @@ export function promptBlocksFor(instruction, { feature } = {}) {
   if (feature) return { suggest: true, design: feature === 'template' || feature === 'one-page' }
   const suggest = SUGGEST_WORDS.test(instruction)
   const design = DESIGN_WORDS.test(instruction)
-  if (!suggest && !design && !/\b(rewrite|reword|deepen|expand|elaborate|add|change|update|shorten|stronger|strengthen|replace|delete|fix|move)\b/i.test(instruction)) return { suggest: true, design: true }
+  if (!suggest && !design && !/\b(rewrite|reword|deepen|expand|elaborate|add|change|update|shorten|stronger|strengthen|replace|delete|fix|move|put|include|insert)\b/i.test(instruction)) return { suggest: true, design: true }
   return { suggest, design }
 }
 
+/** The TASK block of a guided task (quantify, tone, tailor, one-page, template), or ''. */
+const taskBlock = ({ feature, tone, pages }) => feature === 'tone' ? FEATURES.tone(tone) : feature === 'one-page' ? FEATURES['one-page'](pages ?? 2) : feature ? FEATURES[feature] ?? '' : ''
+
 export function systemPromptFor(instruction, options = {}) {
-  const blocks = promptBlocksFor(instruction, options)
-  const { feature, tone, pages } = options
-  const task = feature === 'tone' ? FEATURES.tone(tone) : feature === 'one-page' ? FEATURES['one-page'](pages ?? 2) : feature ? FEATURES[feature] ?? '' : ''
-  return [CORE, blocks.suggest ? SUGGEST : '', blocks.design ? DESIGN : '', task].join('')
+  const blocks = options.blocks ?? promptBlocksFor(instruction, options)
+  return [CORE, blocks.suggest ? SUGGEST : '', blocks.design ? DESIGN : '', taskBlock(options)].join('')
 }
 
 const clean = (value, max) => String(value ?? '').replace(/\u0000/g, '').slice(0, max)
+
+// ---- Feature runs (docs/nimbus-features-plan.md): one task from the NIMBUS menu, never a free instruction ----
+// Modes an AI feature may come back in. A conversation or refusal means "nothing to change"; it is given back.
+// An edit task may also come back as suggestions to approve (still limited to the feature's operations).
+export const RESULT_MODES = Object.freeze({
+  edit: ['edit', 'suggest', 'question', 'conversation', 'refuse'],
+  suggest: ['suggest', 'edit', 'question', 'conversation', 'refuse'],
+  options: ['options', 'conversation', 'refuse']
+})
+const OPTION_KINDS = { font: ['font'], colours: ['colour', 'palette'], templates: ['template'] }
+
+/** The system-prompt block that pins the model to one feature. */
+export function featureBlock(feature) {
+  const ops = Array.isArray(feature.ops) ? (feature.ops.length ? ` Use ONLY these operations: ${feature.ops.join(', ')}.` : ' Use no operations.') : ''
+  const mode = feature.mode === 'edit'
+    ? 'Reply mode "edit" (one step per part); mode "question" only when a fact you need is missing; mode "conversation" when there is nothing to change.'
+    : feature.mode === 'suggest' ? 'Reply mode "suggest" with items; mode "conversation" when nothing is worth suggesting.' : 'Reply mode "options".'
+  return `\nFEATURE: ${feature.id}. The person chose "${feature.label}" from the NIMBUS menu and answered its questions; USER REQUEST is built from those answers. Do exactly this task and nothing else. ${mode}${ops} When there is nothing to change, reply {"mode":"conversation","message":"…why not…"}; never send an edit or a step without operations.`
+}
+
+const operationsOf = turn => [...(turn.steps ?? []).flatMap(step => step.operations ?? []), ...(turn.items ?? []).flatMap(item => item.operations ?? [])]
+const multiset = values => values.map(value => fingerprint(value)).filter(Boolean).sort().join('\u0001')
+
+/** Extra checks for a feature's turn on top of validateNimbusTurn; throws NimbusPlanError so the model repairs it. */
+export function checkFeatureTurn(turn, feature, resumeData = {}) {
+  if (!RESULT_MODES[feature.mode].includes(turn.mode)) throw new NimbusPlanError(`This task answers in mode "${feature.mode}", not "${turn.mode}".`)
+  if (Array.isArray(feature.ops)) {
+    const outside = operationsOf(turn).find(operation => !feature.ops.includes(operation.type))
+    if (outside) throw new NimbusPlanError(`${outside.type} is not part of this task. Use only: ${feature.ops.join(', ') || 'no operations'}.`)
+  }
+  if (turn.mode === 'options' && OPTION_KINDS[feature.id] && !OPTION_KINDS[feature.id].includes(turn.options?.kind)) throw new NimbusPlanError(`This task offers ${OPTION_KINDS[feature.id].join(' or ')} choices.`)
+  if (feature.check === 'reorder-only') {
+    for (const operation of operationsOf(turn)) {
+      const current = resumeData?.[operation.section]?.[operation.itemIndex]?.bullets ?? []
+      if (multiset(operation.values ?? []) !== multiset(current)) throw new NimbusPlanError('Reorder the existing bullets only: the same bullets, word for word, in a new order.')
+    }
+  }
+  if (feature.check === 'same-skills') {
+    const skills = { ...(resumeData?.skills ?? {}) }
+    for (const operation of operationsOf(turn)) skills[operation.category] = operation.values
+    const before = multiset(Object.values(resumeData?.skills ?? {}).flat())
+    if (multiset(Object.values(skills).flat()) !== before) throw new NimbusPlanError('Regroup the skills that are listed: add none and drop none.')
+  }
+  return turn
+}
 
 // Empty fields and import notes carry no information for the model; dropping them keeps the prompt short.
 const compactResume = resume => JSON.stringify(resume, (key, value) => (value === '' || (Array.isArray(value) && !value.length) || key === 'missingFields' || key === 'confidenceNotes') ? undefined : value)
@@ -144,7 +202,7 @@ export function buildPrompt({ instruction, context, resume, findings, blocks = p
   const conversation = (Array.isArray(context.conversation) ? context.conversation : []).slice(-6)
     .map(message => `${message.role === 'user' ? 'USER' : 'NIMBUS'}: ${clean(message.text, 400)}`).join('\n')
   const templates = Array.isArray(context.templates) ? context.templates.slice(0, 40).map(template => `${clean(template.id, 60)} | ${clean(template.name, 60)} | ${clean(template.summary, 160)}`).join('\n') : ''
-  return `USER REQUEST:\n${clean(instruction, 2000)}
+  return `USER REQUEST:\n${clean(instruction, MAX_INSTRUCTION)}
 
 SELECTION: ${context.selection ? JSON.stringify({ id: clean(context.selection.id, 160), label: clean(context.selection.label, 60), text: clean(context.selection.text, 200), highlighted: clean(context.selection.highlighted, 200) }) : 'none'}
 
@@ -207,9 +265,17 @@ export function friendlyNimbusError(error) {
 
 /**
  * Plan one NIMBUS turn; returns a validated turn object (see shared/nimbusPlan.js).
- * options: { plan: 'free'|'pro', feature, tone } — feature is a guided Pro task (quantify, tone, tailor, one-page, template).
+ * run: { feature, answers, labels, followUp } — one task from the NIMBUS menu (shared/nimbusFeatures.js). The request
+ * is built here from the checked answers; followUp adds the answer to a question NIMBUS asked, or one of its
+ * suggestions to carry out. Older callers (evals) may still pass a plain instruction and a legacy feature/tone.
  */
-export async function planNimbusTurn({ instruction, context, onAttempt, plan = 'free', feature = null, tone = null }) {
+export async function planNimbusTurn({ instruction: plain = '', context, onAttempt, plan = 'free', feature: legacyFeature = null, tone: legacyTone = null, run = null }) {
+  const featureRun = run?.feature ?? null
+  const instruction = featureRun ? `${featureInstruction(featureRun, run.answers, run.labels)}${run.followUp ? `\n${run.followUp}` : ''}` : plain
+  const feature = featureRun ? featureRun.legacy ?? null : legacyFeature
+  const tone = featureRun ? run.answers?.tone ?? null : legacyTone
+  // A menu task carries everything it needs in its own request; earlier chat would only blur it.
+  if (featureRun) context = { ...context, conversation: [] }
   const resumeData = normalizeResumeData(context.resumeData)
   const userMessages = (Array.isArray(context.conversation) ? context.conversation : []).filter(message => message.role === 'user').map(message => message.text)
   const pages = Number.isInteger(context.style?.pages) ? context.style.pages : null
@@ -227,17 +293,27 @@ export async function planNimbusTurn({ instruction, context, onAttempt, plan = '
     currentTemplateId: context.templateId ?? null,
     plan
   }
-  const { blocks, reasoningEffort, maxCompletionTokens } = tokenPlanFor(instruction, { feature })
+  const planned = tokenPlanFor(instruction, { feature })
+  // A menu task gets only the prompt blocks it needs: the review guide for suggestion lists, design for design tasks.
+  const blocks = featureRun ? { suggest: featureRun.mode === 'suggest', design: Boolean(featureRun.design) } : planned.blocks
+  const light = featureRun && featureRun.mode === 'edit' && !featureRun.legacy
+  const reasoningEffort = light ? 'low' : planned.reasoningEffort
+  const maxCompletionTokens = light ? 4096 : planned.maxCompletionTokens
+  const base = systemPromptFor(instruction, { feature, tone, pages, ...(featureRun ? { blocks } : {}) })
   const { value, model, repaired } = await runStructuredTask({
     group: 'nimbus',
-    systemPrompt: systemPromptFor(instruction, { feature, tone, pages }),
+    systemPrompt: featureRun ? `${base}${featureBlock(featureRun)}` : base,
     userPrompt: buildPrompt({ instruction, context, resume: resumeData, findings, blocks }),
     temperature: 0.2,
     reasoningEffort,
     maxCompletionTokens,
     // First attempt: every part must pass, so the model repairs a refused part. Second attempt: keep what passed.
-    validate: (data, { attempt } = {}) => validateNimbusTurn(keepToRequest(data, instruction), { ...validationContext, strictSteps: attempt === 1 }),
-    fallback: error => ({ mode: 'conversation', tone: 'warning', message: friendlyNimbusError(error) }),
+    validate: (data, { attempt } = {}) => {
+      const turn = validateNimbusTurn(keepToRequest(data, instruction), { ...validationContext, strictSteps: attempt === 1 })
+      return featureRun ? checkFeatureTurn(turn, featureRun, resumeData) : turn
+    },
+    // `failed` tells the route the AI never produced a result, so the person's AI edit is given back.
+    fallback: error => ({ mode: 'conversation', tone: 'warning', message: friendlyNimbusError(error), failed: true }),
     onAttempt
   })
   // Template cards show the template's name, which the client sent with the catalogue.

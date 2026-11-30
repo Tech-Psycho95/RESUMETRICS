@@ -1,7 +1,10 @@
 import { useEffect, useRef, useState } from 'react'
 import { HR_CATEGORY_LABELS } from '../../shared/hrScoring.js'
+import { PURPOSE_INFO } from '../../shared/hrInvite.js'
 import { hrApi } from './hrApi.js'
-import { displayName, Icon, isHidden, Meter, ScoreMark, StatusBadge, Tags } from './hrUi.jsx'
+import { useHrSession } from './HrApp.jsx'
+import InviteDialog from './InviteDialog.jsx'
+import { displayName, formatDate, Icon, isHidden, Meter, ScoreMark, StatusBadge, Tags } from './hrUi.jsx'
 
 const LEVEL = { strong: 'Strong match', partial: 'Partial match', low: 'Little overlap' }
 
@@ -20,13 +23,32 @@ function Checklist({ items }) {
  * Right-side panel with the full, explainable breakdown of one resume, the decision buttons, and next/previous
  * (also ← and →) through the resumes currently in view.
  */
-export default function CandidatePanel({ openingId, candidateId, rank, order, blind, closed, onNavigate, onClose, onDecide, onRemoved }) {
+/** The emails sent to this candidate, newest first; each opens to its full text. */
+function EmailHistory({ messages }) {
+  return <ul className="hr-mail-list">
+    {messages.map(message => <li key={message.id}>
+      <details>
+        <summary>
+          <span><b>{PURPOSE_INFO[message.purpose]?.sent ?? 'Email sent'}</b><span className="hr-sub">{message.subject}</span></span>
+          <span className="hr-mail-meta">{formatDate(message.createdAt)}<span className="hr-mail-demo" title="Demo mode: recorded here, not delivered">Demo · not delivered</span></span>
+        </summary>
+        <p className="hr-sub">To {message.to}{message.calendar ? ' · calendar invite attached' : ''}</p>
+        <pre className="hr-mail-text">{message.body}</pre>
+      </details>
+    </li>)}
+  </ul>
+}
+
+export default function CandidatePanel({ openingId, opening, candidateId, rank, order, blind, closed, onNavigate, onClose, onDecide, onRemoved }) {
   const [candidate, setCandidate] = useState(null)
   const [error, setError] = useState('')
   const [mode, setMode] = useState(null)       // 'reject' | 'remove'
   const [reason, setReason] = useState('')
   const [saving, setSaving] = useState(false)
   const [refresh, setRefresh] = useState(0)
+  const [messages, setMessages] = useState([])
+  const [inviting, setInviting] = useState(false)
+  const account = useHrSession()?.account ?? null
   const closeRef = useRef(null)
   const position = order.indexOf(candidateId)
   const previous = position > 0 ? order[position - 1] : null
@@ -37,7 +59,12 @@ export default function CandidatePanel({ openingId, candidateId, rank, order, bl
     setMode(null)
     setReason('')
     setError('')
-    hrApi.getCandidate(openingId, candidateId).then(found => live && setCandidate(found)).catch(problem => live && setError(problem.message))
+    hrApi.getCandidate(openingId, candidateId).then(found => {
+      if (!live) return
+      setCandidate(found)
+      if (found.messageCount > 0) hrApi.listMessages(openingId, candidateId).then(list => live && setMessages(list)).catch(() => {})
+      else setMessages([])
+    }).catch(problem => live && setError(problem.message))
     return () => { live = false }
   }, [openingId, candidateId, refresh])
 
@@ -45,6 +72,7 @@ export default function CandidatePanel({ openingId, candidateId, rank, order, bl
 
   useEffect(() => {
     const onKey = event => {
+      if (inviting) return undefined   // the email dialog handles its own keys
       if (event.key === 'Escape') return onClose()
       if (/^(INPUT|TEXTAREA|SELECT)$/.test(event.target.tagName)) return undefined
       if (event.key === 'ArrowLeft' && previous) onNavigate(previous)
@@ -53,7 +81,7 @@ export default function CandidatePanel({ openingId, candidateId, rank, order, bl
     }
     window.addEventListener('keydown', onKey)
     return () => window.removeEventListener('keydown', onKey)
-  }, [onClose, onNavigate, previous, next])
+  }, [onClose, onNavigate, previous, next, inviting])
 
   const decide = async (status, why = '') => {
     setSaving(true)
@@ -107,6 +135,10 @@ export default function CandidatePanel({ openingId, candidateId, rank, order, bl
 
         <section className="hr-decision" aria-label="Decision">
           <span className="hr-decision-now">Decision <StatusBadge status={candidate.status} />{candidate.reason && <span className="hr-sub">“{candidate.reason}”</span>}</span>
+          {candidate.status === 'shortlisted' && <div className="hr-decision-email">
+            <button className="hr-btn hr-btn--primary" type="button" onClick={() => setInviting(true)}><Icon name="mail" />{candidate.lastMessage ? 'Email again' : 'Email candidate'}</button>
+            <span className="hr-sub">{candidate.lastMessage ? `${candidate.lastMessage.label}${candidate.lastMessage.whenLabel ? ` · ${candidate.lastMessage.whenLabel}` : ''}` : 'Invite them to an interview, confirm the shortlist or ask for documents.'}</span>
+          </div>}
           {closed ? <p className="hr-sub">This opening is closed. Reopen it to change decisions.</p>
             : mode === 'reject' ? <div className="hr-decision-reason">
               <input value={reason} onChange={event => setReason(event.target.value)} placeholder="Reason (optional), e.g. needs 3+ years of React" maxLength={200} aria-label="Reason for rejecting" autoFocus
@@ -120,6 +152,11 @@ export default function CandidatePanel({ openingId, candidateId, rank, order, bl
                 {candidate.status !== 'new' && <button className="hr-link" type="button" disabled={saving} onClick={() => decide('new')}>Back to New</button>}
               </div>}
         </section>
+
+        {messages.length > 0 && <section className="hr-drawer-section">
+          <h3>Emails <span className="hr-count">{messages.length}</span></h3>
+          <EmailHistory messages={messages} />
+        </section>}
 
         <section className="hr-drawer-section">
           <h3>Score breakdown</h3>
@@ -171,5 +208,7 @@ export default function CandidatePanel({ openingId, candidateId, rank, order, bl
         </footer>
       </div>}
     </aside>
+    {inviting && candidate && <InviteDialog opening={{ id: openingId, title: opening?.title ?? '' }} candidate={{ id: candidate.id, name: candidate.name, email: candidate.email, phone: candidate.phone }} account={account}
+      lastMessage={candidate.lastMessage} onClose={() => setInviting(false)} onSent={() => setRefresh(value => value + 1)} />}
   </>
 }

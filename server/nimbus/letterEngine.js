@@ -6,7 +6,8 @@ import { sourceTextOf } from '../../shared/factGuard.js'
 import { MAX_STEPS } from '../../shared/nimbusPlan.js'
 import { validateLetterTurn } from '../../shared/letterPlan.js'
 import { applyLetterOperations, createLetter, countWords, roleOf, salutationOf } from '../../shared/letterModel.js'
-import { friendlyNimbusError } from './nimbusEngine.js'
+import { checkFeatureTurn, featureBlock, friendlyNimbusError } from './nimbusEngine.js'
+import { featureInstruction } from '../../shared/nimbusFeatures.js'
 import { BRAND } from '../../shared/brand.js'
 
 export const LETTER_SYSTEM_PROMPT = `You are NIMBUS, the writing assistant inside the ${BRAND.name} cover letter editor. You write and edit the CONTENT of one cover letter: the recipient, greeting, paragraphs and sign-off. You do not change fonts, colours, sizes, paper or layout (the user does that in the Format panel), and you do not edit the resume itself except the header facts that print on the letter.
@@ -112,8 +113,15 @@ ELEMENTS (id | what | text):\n${elements}
 CONVERSATION (most recent last):\n${conversation || 'none'}`
 }
 
-/** Plan one NIMBUS turn for the cover letter; returns a validated turn (see shared/letterPlan.js). */
-export async function planLetterTurn({ instruction, context, onAttempt }) {
+/**
+ * Plan one NIMBUS turn for the cover letter; returns a validated turn (see shared/letterPlan.js).
+ * run: { feature, answers, labels, followUp } — one task from the letter's NIMBUS menu (shared/nimbusFeatures.js);
+ * the request is built from the checked answers, and only the feature's operations are accepted.
+ */
+export async function planLetterTurn({ instruction: plain = '', context, onAttempt, run = null }) {
+  const featureRun = run?.feature ?? null
+  const instruction = featureRun ? `${featureInstruction(featureRun, run.answers, run.labels)}${run.followUp ? `\n${run.followUp}` : ''}` : plain
+  if (featureRun) context = { ...context, conversation: [] }
   const resumeData = normalizeResumeData(context.resumeData)
   const letter = letterFromContext(context.letter)
   const userMessages = (Array.isArray(context.conversation) ? context.conversation : []).filter(message => message.role === 'user').map(message => message.text)
@@ -126,13 +134,17 @@ export async function planLetterTurn({ instruction, context, onAttempt }) {
   }
   const { value, model, repaired } = await runStructuredTask({
     group: 'nimbus',
-    systemPrompt: LETTER_SYSTEM_PROMPT,
+    systemPrompt: featureRun ? `${LETTER_SYSTEM_PROMPT}${featureBlock(featureRun)}` : LETTER_SYSTEM_PROMPT,
     userPrompt: buildPrompt({ instruction, context, letter, resume: resumeData }),
     temperature: 0.35,
-    reasoningEffort: 'medium',
-    maxCompletionTokens: 8192,
-    validate: data => validateLetterTurn(data, validationContext),
-    fallback: error => ({ mode: 'conversation', tone: 'warning', message: friendlyNimbusError(error) }),
+    // Single-paragraph tasks think briefly; writing or reworking the whole letter thinks more.
+    reasoningEffort: featureRun && featureRun.tier === 'free' ? 'low' : 'medium',
+    maxCompletionTokens: featureRun && featureRun.tier === 'free' ? 4096 : 8192,
+    validate: data => {
+      const turn = validateLetterTurn(data, validationContext)
+      return featureRun ? checkFeatureTurn(turn, featureRun, resumeData) : turn
+    },
+    fallback: error => ({ mode: 'conversation', tone: 'warning', message: friendlyNimbusError(error), failed: true }),
     onAttempt
   })
   return { ...value, model, repaired: Boolean(repaired) }

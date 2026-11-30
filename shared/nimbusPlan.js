@@ -2,7 +2,7 @@
 // A turn is one of: edit (ordered steps of operations), options (visual choices), question, conversation, refuse.
 import { validateResumeEditPlan } from './resumeEditPlan.js'
 import { describeInventedFacts, findInventedFacts } from './factGuard.js'
-import { LAYOUT_OPERATIONS, RESUME_CONTENT_OPERATIONS, SECTION_OPERATIONS, countRemovals, validateResumeOperation } from './nimbusResumeOps.js'
+import { LAYOUT_OPERATIONS, RESUME_CONTENT_OPERATIONS, SECTION_OPERATIONS, bareLink, countRemovals, fingerprint, validateResumeOperation } from './nimbusResumeOps.js'
 
 export class NimbusPlanError extends Error {
   constructor(message) {
@@ -22,6 +22,8 @@ export const ELEMENT_GROUPS = ['name', 'headline', 'contact', 'headings', 'summa
 export const STYLE_PROPERTIES = ['fontId', 'fontWeight', 'fontStyle', 'textDecoration', 'color', 'textAlign', 'lineHeight', 'letterSpacing', 'fontScale']
 export const MIN_READABLE_BASE_SIZE = 12 // px on an A4 page = 9pt
 export const MAX_STEPS = 8
+// Longest request a person can send: room to paste a project or job description and say what to do with it.
+export const MAX_INSTRUCTION = 4000
 // Operations that only change the resume's words or structure (the rest change its design).
 export const RESUME_OPERATIONS = new Set([...CONTENT_OPERATIONS, ...RESUME_CONTENT_OPERATIONS])
 const isExtraOperation = type => RESUME_CONTENT_OPERATIONS.has(type) || SECTION_OPERATIONS.has(type) || LAYOUT_OPERATIONS.has(type)
@@ -83,10 +85,20 @@ function validateOperation(operation, context) {
   if (context.contentOnly && !CONTENT_OPERATIONS.has(op.type)) throw new NimbusPlanError(`${op.type} is not available here. Answer in conversation mode and point the user to the Format panel.`)
   if (isExtraOperation(op.type)) {
     const clean = validateResumeOperation(op, { resumeData: context.resumeData, sections: context.sections }, message => { throw new NimbusPlanError(message) })
-    if (typeof clean.value === 'string') {
-      const invented = findInventedFacts(clean.value, context.sourceText)
-      if (invented.length) throw new NimbusPlanError(`This change adds ${describeInventedFacts(invented)}, which is not in the resume or the request. Only reword existing facts or ask the user.`)
+    // A link the user never gave is dropped (models like to guess a repository address); the rest of the entry stays.
+    const known = link => String(context.sourceText ?? '').includes(bareLink(link))
+    if (clean.type === 'add_item' && clean.value.links) clean.value.links = clean.value.links.filter(known)
+    if (clean.type === 'set_item_list' && clean.field === 'links') {
+      clean.values = clean.values.filter(known)
+      if (!clean.values.length) throw new NimbusPlanError('Those links are not in the resume or the request. Add only links the user gave.')
     }
+    // Every word NIMBUS writes, a whole new entry included, must stay within the resume and what the user gave.
+    // (Links were matched above, ignoring "https://" and "www.", so they are left out here.)
+    const written = typeof clean.value === 'string' ? [clean.value]
+      : clean.value && typeof clean.value === 'object' ? Object.entries(clean.value).filter(([field]) => field !== 'links').flatMap(([, value]) => value).filter(value => typeof value === 'string')
+        : Array.isArray(clean.values) && clean.field !== 'links' ? clean.values : []
+    const invented = written.flatMap(value => findInventedFacts(value, context.sourceText))
+    if (invented.length) throw new NimbusPlanError(`This change adds ${describeInventedFacts(invented)}, which is not in the resume or the request. Only reword existing facts or ask the user.`)
     return clean
   }
   if (CONTENT_OPERATIONS.has(op.type)) {
@@ -289,6 +301,30 @@ function validateItems(items, context, { min = 1, max = MAX_ITEMS } = {}) {
 }
 
 /**
+ * When a turn adds a project (or rewrites one's tech stack), the skills it adds alongside come from that tech stack
+ * only, and only ones Skills lacks. Pasted descriptions list every library and tool; Skills should not fill up with
+ * them. Steps left with nothing to do are dropped. (Changes `steps` in place.)
+ */
+function keepSkillsToNewProjects(steps, resumeData = {}) {
+  const projectTech = steps.flatMap(step => step.operations).flatMap(op => op.type === 'add_item' && op.section === 'projects' ? op.value.techStack ?? []
+    : op.type === 'set_item_list' && op.section === 'projects' && op.field === 'techStack' ? op.values : [])
+  if (!projectTech.length) return
+  const allowed = new Set(projectTech.map(fingerprint))
+  const have = new Set(Object.values(resumeData.skills ?? {}).flat().map(fingerprint))
+  for (let index = steps.length - 1; index >= 0; index -= 1) {
+    steps[index].operations = steps[index].operations
+      .map(op => op.type !== 'append_skills' ? op : { ...op, values: op.values.filter(value => {
+        const key = fingerprint(value)
+        if (!allowed.has(key) || have.has(key)) return false
+        have.add(key)
+        return true
+      }) })
+      .filter(op => op.type !== 'append_skills' || op.values.length)
+    if (!steps[index].operations.length) steps.splice(index, 1)
+  }
+}
+
+/**
  * context: { resumeData, sourceText, elementIds:Set, fontIds:Set, bodyFontIds:Set, currentFontId, sections, plan, contentOnly }
  */
 export function validateNimbusTurn(value, context) {
@@ -315,6 +351,7 @@ export function validateNimbusTurn(value, context) {
         skipped.push({ title, reason: error.message, index })
       }
     })
+    keepSkillsToNewProjects(cleanSteps, context.resumeData)
     if (!cleanSteps.length || (skipped.length && context.strictSteps)) throw new NimbusPlanError(skipped.map(step => `steps[${step.index}] (${step.title}): ${step.reason}`).slice(0, 3).join(' '))
     checkRemovalLimits(cleanSteps.flatMap(step => step.operations), context.resumeData)
     // Parts of a request that need confirming (a removal) or a fact ride along as up to 3 items.

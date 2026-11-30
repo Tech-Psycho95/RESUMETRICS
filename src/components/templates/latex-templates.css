@@ -77,7 +77,7 @@
 .generated-resume.template-minimal-academic .generated-resume-header p { margin: -.4em 0 .8em; color: var(--ma-grey); font-size: 1.05em; letter-spacing: .04em; }
 .generated-resume.template-minimal-academic .resume-section { display: grid; grid-template-columns: var(--ma-label) minmax(0, 1fr); column-gap: var(--ma-gap); margin-top: 1.55em; }
 .generated-resume.template-minimal-academic .resume-section::before { content: ''; grid-column: 2; grid-row: 1; align-self: center; border-top: 2px solid #2b2b2b; }
-.generated-resume.template-minimal-academic .resume-section h2 { grid-column: 1; grid-row: 1; margin: 0; color: #222; font-size: 1.13em; font-weight: 700; letter-spacing: .085em; text-align: right; text-transform: uppercase; white-space: nowrap; }
+.generated-resume.template-minimal-academic .resume-section h2 { grid-column: 1; grid-row: 1; margin: 0; color: #222; font-size: 1.13em; font-weight: 700; letter-spacing: .085em; text-align: right; text-transform: uppercase; overflow-wrap: break-word; }
 .generated-resume.template-minimal-academic .resume-section > .resume-page-block { grid-column: 2; }
 .generated-resume.template-minimal-academic .resume-section > h2 + .resume-page-block { margin-top: 1.25em; }
 .generated-resume.template-minimal-academic .generated-resume-main > .resume-section:first-child { margin-top: 1.4em; }
@@ -88,10 +88,9 @@
 .generated-resume.template-minimal-academic .generated-contact-section > [data-resume-path="email"]::before { content: 'E-mail'; }
 .generated-resume.template-minimal-academic .generated-contact-section > [data-resume-path="phone"]::before { content: 'Phone Nr'; }
 .generated-resume.template-minimal-academic .generated-contact-section > [data-resume-path="location"]::before { content: 'Address'; }
-.generated-resume.template-minimal-academic .generated-contact-section > [data-resume-path^="links"]::before,
-.generated-resume.template-minimal-academic .generated-contact-section > a::before { content: 'Website'; }
-.generated-resume.template-minimal-academic .generated-contact-section > a[href*="linkedin"]::before { content: 'LinkedIn'; }
-.generated-resume.template-minimal-academic .generated-contact-section > a[href*="github"]::before { content: 'GitHub'; }
+/* A link without an address keeps a generic label; a link chip leads with its own (editable) name, then the address. */
+.generated-resume.template-minimal-academic .generated-contact-section > [data-resume-path^="links"]::before { content: 'Website'; }
+.generated-resume.template-minimal-academic .generated-contact-section > a.resume-link > [data-resume-element-id]:first-child { font-weight: 700; }
 .generated-resume.template-minimal-academic .resume-section-summary p, .generated-resume.template-minimal-academic .resume-skills, .generated-resume.template-minimal-academic .resume-skill-groups p, .generated-resume.template-minimal-academic .resume-section > .resume-page-block > p { font-size: 1.05em; line-height: 1.08; }
 .generated-resume.template-minimal-academic { --lx-entry-gap: 1.35em; }
 .generated-resume.template-minimal-academic .resume-entry-heading { padding-right: .55em; }
@@ -133,7 +132,9 @@
 .generated-resume.template-libre-cv .resume-section h2 { margin: 0 0 .55em; padding-bottom: .12em; border-bottom: .03em solid #000; font-size: 1.44em; font-weight: 400; font-variant: small-caps; letter-spacing: .03em; text-transform: lowercase; }
 .generated-resume.template-libre-cv { --lx-entry-gap: 1.05em; }
 .generated-resume.template-libre-cv .resume-entry-heading { gap: .8em; }
-.generated-resume.template-libre-cv .resume-entry-role, .generated-resume.template-libre-cv .resume-entry-location { white-space: nowrap; }
+/* One line when there is room; a long role or place wraps inside its side instead of running past the column. */
+.generated-resume.template-libre-cv .resume-entry-role, .generated-resume.template-libre-cv .resume-entry-location { min-width: 0; overflow-wrap: break-word; }
+.generated-resume.template-libre-cv .resume-entry-location { flex: 0 1 auto; text-align: right; }
 .generated-resume.template-libre-cv .resume-entry-role { white-space: normal; }
 .generated-resume.template-libre-cv .resume-entry ul, .generated-resume.template-libre-cv .resume-section ul { margin-top: .4em; padding-left: .85em; list-style: none; }
 .generated-resume.template-libre-cv li { position: relative; }
@@ -218,18 +219,18 @@
 .generated-resume.template-keywords-cv .generated-resume-header .generated-contact { padding-top: 2.3em; }
 .generated-resume.template-keywords-cv .generated-resume-identity { padding: 1.7em 0 0 1.4em; }
 .generated-resume.template-keywords-cv .generated-resume-header h1 { font-size: 5em; font-weight: 400; line-height: .78; }
-.generated-resume.template-keywords-cv .name-first { display: block; margin-left: .68em; color: #111; font-weight: 700; letter-spacing: -.01em; }
-.generated-resume.template-keywords-cv .name-rest { display: block; margin-top: -.12em; color: transparent; font-weight: 400; letter-spacing: -.02em; -webkit-text-stroke: .018em #111; }
-.generated-resume.template-keywords-cv .generated-resume-header p { margin: .2em 0 0 7.4em; font-size: .95em; }
+/* The first name sits above the outlined surname, never over it (the sample overlaps them). */
+.generated-resume.template-keywords-cv .name-first { display: block; margin-left: .68em; color: #111; font-weight: 700; letter-spacing: -.01em; line-height: 1; }
+.generated-resume.template-keywords-cv .name-rest { display: block; margin-top: .04em; color: transparent; font-weight: 400; letter-spacing: -.02em; line-height: 1; -webkit-text-stroke: .018em #111; }
+.generated-resume.template-keywords-cv .generated-resume-header p { margin: .45em 0 0 7.4em; font-size: .95em; }
 .generated-resume.template-keywords-cv .generated-contact { font-size: 1.02em; line-height: 1.55; text-align: right; }
 .generated-resume.template-keywords-cv .generated-contact > * { font-weight: 700; }
 .generated-resume.template-keywords-cv .generated-contact > *::before { margin-right: .35em; color: #333; font-weight: 300; }
 .generated-resume.template-keywords-cv .generated-contact > [data-resume-path="email"]::before { content: 'Email'; }
 .generated-resume.template-keywords-cv .generated-contact > [data-resume-path="phone"]::before { content: 'Phone'; }
 .generated-resume.template-keywords-cv .generated-contact > [data-resume-path="location"]::before { content: 'Location'; }
-.generated-resume.template-keywords-cv .generated-contact > a::before { content: 'Website'; }
-.generated-resume.template-keywords-cv .generated-contact > a[href*="linkedin"]::before { content: 'LinkedIn'; }
-.generated-resume.template-keywords-cv .generated-contact > a[href*="github"]::before { content: 'Github'; }
+/* A link chip leads with its own (editable) name in bold, then the address. */
+.generated-resume.template-keywords-cv .generated-contact > a.resume-link > [data-resume-element-id] + [data-resume-element-id] { font-weight: 400; }
 .generated-resume.template-keywords-cv .resume-columns-flow { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); column-gap: 2.3em; margin-top: 1.3em; }
 .generated-resume.template-keywords-cv .resume-main-column { grid-column: 1; grid-row: 1; }
 .generated-resume.template-keywords-cv .resume-sidebar-column { grid-column: 2; grid-row: 1; }

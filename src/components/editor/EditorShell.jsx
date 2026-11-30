@@ -55,9 +55,23 @@ function RailHandle({ side, label, rails, onDragStart, onKeyResize, onReset }) {
   ><span aria-hidden="true" /></div>
 }
 
+// A double-click on any of these is for the control or the text under it, never for the layout.
+const NOT_LAYOUT = 'input, textarea, select, button, a, label, summary, option, [role="button"], [role="tab"], [role="menuitem"], [role="option"], [role="slider"], [role="separator"], [data-resume-element-id], [data-resume-path], [data-resume-target]'
+
+/** True when a double-click landed on empty space: no control, no resume element, no text under the pointer. */
+export function isLayoutDoubleClick(target) {
+  if (!(target instanceof Element)) return false
+  if (target.closest(NOT_LAYOUT)) return false
+  // Double-clicking a word selects it; only blank areas switch the layout.
+  return ![...target.childNodes].some(node => node.nodeType === Node.TEXT_NODE && node.textContent.trim())
+}
+
 /**
  * Three containers: left (AI), centre (resume), right (formatting). Each scrolls on its own.
  * The two rails resize from the edge facing the resume and are coupled, so the centre never changes width.
+ * Focus modes: double-click blank space in a pane to widen it (the left or right pane widens beside the resume
+ * and the other side closes; the resume shows alone, larger). Any blank double-click, Esc or the
+ * "Show all panels" button brings back all three.
  */
 export default function EditorShell({ left, centre, right, leftLabel = 'AI tools', rightLabel = 'Format', centreLabel = 'Resume' }) {
   const gridRef = useRef(null)
@@ -65,7 +79,27 @@ export default function EditorShell({ left, centre, right, leftLabel = 'AI tools
   const frameRef = useRef(0)
   const [rails, setRails] = useState(readStoredRails)
   const [narrowTab, setNarrowTab] = useState('resume')
+  const [focus, setFocus] = useState(null)
   const narrow = useIsNarrow()
+  const focused = narrow ? null : focus
+
+  useEffect(() => {
+    if (!focused) return undefined
+    const onKey = event => {
+      if (event.key !== 'Escape' || event.defaultPrevented) return
+      // Esc inside an open dialog or menu closes that first.
+      if (document.querySelector('[role="dialog"][open], dialog[open], [aria-modal="true"]')) return
+      setFocus(null)
+    }
+    window.addEventListener('keydown', onKey)
+    return () => window.removeEventListener('keydown', onKey)
+  }, [focused])
+
+  const onPaneDoubleClick = pane => event => {
+    if (!isLayoutDoubleClick(event.target)) return
+    window.getSelection()?.removeAllRanges()
+    setFocus(focused ? null : pane)
+  }
 
   const paint = useCallback(next => {
     gridRef.current?.style.setProperty('--left-rail', `${next.left}px`)
@@ -127,11 +161,19 @@ export default function EditorShell({ left, centre, right, leftLabel = 'AI tools
     </div>
   }
 
-  return <div className="editor-shell-grid" ref={gridRef} style={{ '--left-rail': `${rails.left}px`, '--right-rail': `${rails.right}px` }}>
-    <section className="editor-pane editor-pane-left" aria-label={leftLabel}>{left}</section>
+  const hidesLeft = focused === 'centre' || focused === 'right'
+  const hidesRight = focused === 'centre' || focused === 'left'
+  const focusName = { left: `${leftLabel} and ${centreLabel}`, right: `${rightLabel} and ${centreLabel}`, centre: `${centreLabel} only` }[focused]
+
+  return <div className={`editor-shell-grid${focused ? ` is-focus-${focused}` : ''}`} ref={gridRef} style={{ '--left-rail': `${rails.left}px`, '--right-rail': `${rails.right}px` }}>
+    <section className="editor-pane editor-pane-left" aria-label={leftLabel} inert={hidesLeft} aria-hidden={hidesLeft || undefined} onDoubleClick={onPaneDoubleClick('left')}>{left}</section>
     <RailHandle side="left" label={`Resize ${leftLabel} panel`} rails={rails} onDragStart={onDragStart} onKeyResize={onKeyResize} onReset={onReset} />
-    <section className="editor-pane editor-pane-centre" aria-label={centreLabel}>{centre}</section>
+    <section className="editor-pane editor-pane-centre" aria-label={centreLabel} onDoubleClick={onPaneDoubleClick('centre')}>{centre}</section>
     <RailHandle side="right" label={`Resize ${rightLabel} panel`} rails={rails} onDragStart={onDragStart} onKeyResize={onKeyResize} onReset={onReset} />
-    <section className="editor-pane editor-pane-right" aria-label={rightLabel}>{right}</section>
+    <section className="editor-pane editor-pane-right" aria-label={rightLabel} inert={hidesRight} aria-hidden={hidesRight || undefined} onDoubleClick={onPaneDoubleClick('right')}>{right}</section>
+    {focused && <div className="editor-focus-bar" role="status">
+      <span>{focusName}</span>
+      <button type="button" onClick={() => setFocus(null)}>Show all panels <kbd>Esc</kbd></button>
+    </div>}
   </div>
 }

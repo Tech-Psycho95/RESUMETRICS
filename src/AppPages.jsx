@@ -12,7 +12,9 @@ import ResumeExtractionReview from './components/ResumeExtractionReview.jsx'
 import NimbusChat from './components/nimbus/NimbusChat.jsx'
 import EditorShell from './components/editor/EditorShell.jsx'
 import FormatPanel from './components/editor/FormatPanel.jsx'
-import AiRail, { CoverLetterDock, EvidenceDock } from './components/editor/AiRail.jsx'
+import StructurePanel from './components/editor/StructurePanel.jsx'
+import { addableSections, applyStructureAction, ENTRY_SECTIONS, structureFor } from './editor/resumeStructure.js'
+import AiRail, { RailDocks } from './components/editor/AiRail.jsx'
 import SectionForm from './components/form/SectionForm.jsx'
 import { SaveButton } from './components/SaveButton.jsx'
 import { VersionHistory } from './components/VersionHistory.jsx'
@@ -31,8 +33,9 @@ import { templatePreviewResumeData } from './data/templatePreviewData.js'
 import { createBlankResumeData } from './data/resumeData.js'
 import { applyResumeEditPlan } from './utils/applyResumeEditPlan.js'
 import { applyResumeEditingOperations, getPathValue } from './editor/resumeEditingEngine.js'
+import { withLinkName } from './templates/templateDataAdapter.js'
 import { clearWorkspaceSnapshot, restored, writeWorkspaceSnapshot } from './workspace/workspacePersistence.js'
-import { toggleMarkInRange } from './editor/inlineMarks.js'
+import { readMarkedText, toggleMarkInRange } from './editor/inlineMarks.js'
 import { getTemplateSectionPlan } from './components/templates/ResumeTemplateLayout.jsx'
 import { buildResumeElementRegistry, ensureResumeElementIds } from './editor/resumeElementRegistry.js'
 import { findFont, loadFontsForPresentation, resumeFonts } from './editor/fontRegistry.js'
@@ -48,7 +51,9 @@ import { readProfilePhoto } from './utils/readProfilePhoto.js'
 import { applyNimbusOperations } from './nimbus/applyNimbusOperations.js'
 import { MIN_READABLE_BASE_SIZE } from '../shared/nimbusPlan.js'
 import useNimbusTurns, { settleLayout } from './nimbus/useNimbusTurns.js'
-import { conversationText, stableKey, withStatus } from './nimbus/nimbusItems.js'
+import { conversationText, stableKey } from './nimbus/nimbusItems.js'
+import { runLocalFeature, SECTION_NAME_IDEAS } from './nimbus/localFeatures.js'
+import { RESUME_CATEGORIES, RESUME_FEATURES, featureForFinding } from '../shared/nimbusFeatures.js'
 import { greetingFor } from './nimbus/greeting.js'
 import { scoreResume } from '../shared/resumeLint.js'
 import ResumeMiniature from './components/ResumeMiniature.jsx'
@@ -64,6 +69,7 @@ import UpgradeDialog from './plan/UpgradeDialog.jsx'
 import SubscriptionBlock from './plan/SubscriptionBlock.jsx'
 import PlanPage from './plan/PlanPage.jsx'
 import JobTrackerPage from './jobs/JobTrackerPage.jsx'
+import { ApplyCheckCard, useApplyChecks } from './jobs/ApplyCheck.jsx'
 import { BRAND } from '../shared/brand.js'
 
 // [label, path, icon, gate, pro]. Items with a gate need a resume: they open the "Select a resume first" pop-up over
@@ -532,6 +538,7 @@ function DashboardPage() {
   const [menuId, setMenuId] = useState(null)
   const { pro, resumes: allowance, canCreateResume, refresh: refreshPlan } = usePlan()
   const [upgrade, setUpgrade] = useState(null)
+  const applyChecks = useApplyChecks({ enabled: pro })
   // Every change goes through here so the sidebar's recent list (projectsCache) stays in step with the cards.
   const setSavedProjects = useCallback(next => {
     projectsRef.current = next
@@ -753,6 +760,8 @@ function DashboardPage() {
       </section>
     </div>
     {upgrade && <UpgradeDialog title={upgrade.title} text={upgrade.text} onClose={() => setUpgrade(null)} />}
+    {/* "Did you apply?" for postings opened from the job tracker, still unanswered after signing in again. */}
+    <ApplyCheckCard checks={applyChecks.checks} onAnswer={applyChecks.answer} busy={applyChecks.busy} error={applyChecks.error} />
   </Shell>
 }
 
@@ -787,8 +796,8 @@ const helpArticles = [
   { topic: 'editing', question: 'How do I edit text on my resume?', answer: 'In the editor, click any text on the resume to edit it. The Format panel changes fonts, size and colours, and you can highlight words to make just those bold, italic or underlined.' },
   { topic: 'editing', question: 'Can I change the template or font later?', answer: 'Yes. Switching templates keeps all your content, so you never retype anything. There are 24 templates, single and two-column, and a catalogue of 131 fonts in the Format panel. Pick a single-column design with a plain font if the employer uses applicant tracking systems.' },
   { topic: 'editing', question: 'Can I add a profile photo?', answer: 'Yes, on templates that support a photo. Upload a JPEG image from the editor, then adjust its position and size.' },
-  { topic: 'nimbus', question: 'What can NIMBUS do?', answer: 'NIMBUS lives beside your resume in the editor. Ask it anything in plain words: to deepen your summary, strengthen a bullet, remove what is unnecessary, or make a crowded page more spacious. Open-ended questions get a list of changes with an arrow in front of each; press an arrow to apply that change, hover to preview it, and undo any one of them later. It changes words, sections, fonts, colours and spacing, but never invents facts: anything it needs from you, it asks.' },
-  { topic: 'nimbus', question: 'How do I add a cover letter to my resume?', steps: ['Open Cover letters from the sidebar and pick a saved resume, or press Open beside "Write a cover letter" in the editor.', 'Paste the job post under Details, then ask NIMBUS to write your letter, or type it on the page.', 'Upload a photo of your signature under Format, then press Add to resume. The letter becomes page 1 and is included when you export.'] },
+  { topic: 'nimbus', question: 'What can NIMBUS do?', answer: 'NIMBUS lives beside your resume and your cover letter. Pick a feature from its menu (write or rewrite your summary, strengthen a role’s bullets, fix spelling, fix spacing, fit on one page and many more), answer its one or two questions, and it does the job. Instant features run with no AI and never use your AI edits; AI features use one AI edit per run. Suggestion lists show an arrow in front of each change: press it to apply, hover to preview. Every finished task is kept under Executed, with your answers, and Undo takes back NIMBUS’s last change. It never invents facts: anything it needs from you, it asks.' },
+  { topic: 'nimbus', question: 'How do I add a cover letter to my resume?', steps: ['Open Cover letters from the sidebar and pick a saved resume, or press Open beside "Write a cover letter" in the editor.', 'Paste the job post under Details, then pick "Write my letter" (or one paragraph at a time) in NIMBUS, or type it on the page.', 'Upload a photo of your signature under Format, then press Add to resume. The letter becomes page 1 and is included when you export.'] },
   { topic: 'jobs', question: 'How do I tailor my resume to a job?', steps: ['Job tailoring is part of Pro. Open it under Career tools in the sidebar and pick a saved resume.', 'Paste the job description or attach the posting.', 'Check your match score, then press Execute on the changes you want and watch them appear on your resume beside it.'] },
   { topic: 'jobs', question: 'How does the job tracker find jobs?', steps: ['The job tracker is part of Pro. Open it under Career tools in the sidebar.', 'It searches with the role, skills and location on your latest resume. Pick another resume or change the role and city at the top.', 'Openings are shown in one row per job board (LinkedIn, Naukri, Indeed and more), ranked by how well your resume matches, with the best one marked Highest match. Apply opens the posting on that board.', 'Press the heart to save a job, then move it from Saved to Applied, Interview and Offer under My applications.'] },
   { topic: 'evidence', question: 'Why connect GitHub?', answer: 'Open Evidence check from the sidebar and pick a resume, or press Compare next to GitHub evidence in the editor. Your 25 most recently updated repositories are scanned and each resume skill is shown with its share of your code; under 5% counts as too little evidence.' },
@@ -1072,6 +1081,10 @@ function MainPage() {
   const [resumePresentation, setResumePresentation] = useState(() => restored('resumePresentation', createResumePresentation))
   const [profilePhotoError, setProfilePhotoError] = useState('')
   const [selectedResumeElement, setSelectedResumeElement] = useState(null)
+  // Empty parts being added from the format panel (shown with placeholders), and the "Removed … · Undo" note.
+  const [pendingParts, setPendingParts] = useState([])
+  const [structureNotice, setStructureNotice] = useState(null)
+  const structureNoticeTimerRef = useRef(0)
   const [uploadedFileName, setUploadedFileName] = useState(() => restored('uploadedFileName', ''))
   const [parseMetadata, setParseMetadata] = useState(() => restored('parseMetadata', null))
   const [workspaceError, setWorkspaceError] = useState('')
@@ -1086,7 +1099,8 @@ function MainPage() {
   const [globalFontSize, setGlobalFontSize] = useState(() => restored('globalFontSize', null))
   const [useGlobalTextColor, setUseGlobalTextColor] = useState(() => restored('useGlobalTextColor', false))
   const [footerText, setFooterText] = useState(() => restored('footerText', ''))
-  const [assistantInput, setAssistantInput] = useState('')
+  // A NIMBUS feature to open from elsewhere (a job fix's question): { featureId, note, nonce }.
+  const [nimbusLaunch, setNimbusLaunch] = useState(null)
   const [assistantMessages, setAssistantMessages] = useState(() => restored('assistantMessages', initialNimbusMessages).map((turn, index) => turn.id ? turn : { ...turn, id: `m${index}`, status: 'done' }))
   const [nimbusPreviewing, setNimbusPreviewing] = useState(false)
   const [aiTab, setAiTab] = useState(() => restored('aiTab', 'nimbus'))
@@ -1546,7 +1560,7 @@ function MainPage() {
     setGlobalFontSize(null)
     setUseGlobalTextColor(false)
     setFooterText('')
-    setAssistantInput('')
+    setNimbusLaunch(null)
     setAssistantMessages(initialNimbusMessages)
     setCoverLetter(null)
     setCoverLetterIncluded(false)
@@ -1829,15 +1843,11 @@ function MainPage() {
     }
   }
 
+  // A job fix that needs a fact opens NIMBUS's "Add a bullet from my notes" with the job's question above it.
   const answerJdFixWithNimbus = fix => {
     setAiTab('nimbus')
-    setAssistantInput(`${fix.question}\n\nMy answer: `)
+    setNimbusLaunch({ featureId: 'bullet-add', note: fix.question, nonce: Date.now() })
     if (!isEditorRoute) navigate('/workspace/editor')
-    setTimeout(() => {
-      const input = assistantInputRef.current
-      input?.focus()
-      input?.setSelectionRange?.(input.value.length, input.value.length)
-    }, 120)
   }
 
   const editorReady = editor => { editorRef.current = editor }
@@ -1859,6 +1869,60 @@ function MainPage() {
     const { sections: _previous, ...rest } = current
     return Object.keys(next).length ? { ...rest, sections: next } : rest
   })
+
+  // ---- Adding and removing parts from the format panel (src/editor/resumeStructure.js) ----
+  const runStructureAction = action => {
+    const current = resumeDataRef.current ?? resumeData
+    const result = applyStructureAction(current, resumePresentation.sections ?? {}, action)
+    if (!result) return
+    resumeDataRef.current = result.resumeData
+    setResumeData(result.resumeData)
+    updateSectionSettings(result.sectionSettings)
+    // Adding a part keeps the others being added; removing one takes only that one off the page.
+    const removedPart = result.cleared.length > 0
+    setPendingParts(current => action.type === 'add_part' ? [...new Set([...current, ...result.pending])]
+      : removedPart ? current.filter(path => !result.cleared.includes(path))
+      : result.pending)
+    window.clearTimeout(structureNoticeTimerRef.current)
+    setStructureNotice(result.message ? { text: result.message } : null)
+    if (result.message) structureNoticeTimerRef.current = window.setTimeout(() => setStructureNotice(null), 8000)
+    // A removed entry or section is gone, so the panel goes back to the whole resume; a new link keeps the project
+    // selected, and a removed part of an entry moves the selection to that entry's title.
+    if (!result.select) { if (action.type !== 'add_link') setSelectedResumeElement(null); return }
+    // Select the new part and put the cursor in the panel's Text box. Typing over a whole placeholder on the page
+    // would make the browser delete the placeholder's element along with its link to the field.
+    // Timers, not animation frames: they still run when the tab is in the background.
+    window.setTimeout(() => {
+      const element = document.querySelector(`.resume-page-document [data-resume-path="${CSS.escape(result.select)}"]`)
+      if (!element) { if (removedPart) setSelectedResumeElement(null); return }
+      window.getSelection()?.removeAllRanges()
+      element.scrollIntoView({ block: 'nearest', behavior: 'smooth' })
+      setSelectedResumeElement({ id: element.dataset.resumeElementId, path: result.select, range: null, text: '' })
+      if (!removedPart) window.setTimeout(() => document.querySelector('.format-panel .fp-textarea')?.focus(), 0)
+    }, 0)
+  }
+  const undoStructureAction = () => {
+    window.clearTimeout(structureNoticeTimerRef.current)
+    setStructureNotice(null)
+    setPendingParts([])
+    history.undo()
+  }
+
+  // A part that was being added and is still empty leaves the page once the person works somewhere else.
+  useEffect(() => {
+    if (!pendingParts.length) return
+    const scopeOf = path => { const parts = String(path ?? '').split('.'); return ENTRY_SECTIONS.includes(parts[0]) ? parts.slice(0, 2).join('.') : parts[0] }
+    const scope = selectedResumeElement?.path ? scopeOf(selectedResumeElement.path) : null
+    const kept = pendingParts.filter(path => scope && scopeOf(path) === scope)
+    if (kept.length === pendingParts.length) return
+    // Typing on the page is saved when the page loses focus, so save what was typed into a part before it goes.
+    pendingParts.filter(path => !kept.includes(path)).forEach(path => {
+      const element = document.querySelector(`.resume-page-document [data-resume-path="${CSS.escape(path)}"]`)
+      const text = element?.textContent?.trim()
+      if (element && text && text !== element.dataset.placeholder?.trim()) handleManualResumeEdit({ path, value: readMarkedText(element) })
+    })
+    setPendingParts(kept)
+  }, [selectedResumeElement?.path]) // eslint-disable-line react-hooks/exhaustive-deps
 
   const handleBuilderResumeUpdate = next => {
     resumeDataRef.current = next
@@ -1899,13 +1963,13 @@ function MainPage() {
         pages: document.querySelectorAll('.studio-canvas .resume-page-document .resume-page-frame').length || null
       },
       elementOverrides: latest.resumePresentation.elementOverrides ?? {},
-      selection: selection ? { id: selection.id, label: describeResumeElement(selection.id).label, text: selection.text ?? '', highlighted } : null,
+      selection: selection ? { id: selection.id, path: selection.path ?? null, label: describeResumeElement(selection.id).label, text: selection.text ?? '', highlighted } : null,
       conversation: assistantMessages.filter(turn => turn.text || turn.items?.length).slice(-10).map(turn => ({ role: turn.role, text: conversationText(turn) })),
       sections: latest.resumePresentation.sections ?? {},
       layout: latest.resumePresentation.layout ?? {},
       templateId: selectedTemplateId,
       // The template catalogue only travels with the template tool (it costs about a thousand tokens).
-      ...(options.feature === 'template' ? { templates: resumeTemplates.map(template => ({ id: template.id, name: template.name, summary: template.summary })) } : {}),
+      ...(options.feature === 'templates' ? { templates: resumeTemplates.map(template => ({ id: template.id, name: template.name, summary: template.summary })) } : {}),
       job: analysis?.jd ? (() => { const match = scoreKeywords(resumeDataRef.current ?? resumeData ?? {}, analysis.keywords ?? []); return { title: analysis.jd.title, score: analysis.step === 'results' ? match.score : null, mustHave: analysis.jd.mustHave, missingKeywords: match.rows.filter(row => !row.found).map(row => row.term).slice(0, 15), ...(() => { const fit = assessJobFit({ resume: resumeDataRef.current ?? resumeData ?? {}, jd: analysis.jd, match, reachable: jobMatch.reachableScore?.(resumeDataRef.current ?? resumeData ?? {}, analysis.keywords ?? []) ?? null }); return { fit: fit.level, fitReasons: fit.reasons } })() } })() : null
     }
   }
@@ -1972,12 +2036,33 @@ function MainPage() {
   }
 
   const nimbusResetRef = useRef(null)
+  const cloudRef = useRef(cloud)
+  cloudRef.current = cloud
+  // Instant features (src/nimbus/localFeatures.js) read the resume, sections, selection and current size and accent.
+  const runLocalNimbus = (feature, answers) => {
+    const latest = latestEditorStateRef.current
+    return runLocalFeature(feature.id, answers, {
+      resumeData: resumeDataRef.current ?? latest.resumeData,
+      sections: latest.resumePresentation.sections ?? {},
+      selection: selectedResumeElementRef.current,
+      style: { baseSize: latest.globalFontSize ?? null, accent: latest.resumePresentation.accentColor || selectedTemplate?.defaultTheme?.accentColor || null }
+    })
+  }
+  // AI edits are counted per saved resume, so an unsaved one is saved first.
+  const nimbusResumeId = async () => {
+    const current = cloudRef.current
+    if (!current?.id) throw new Error('Sign in and save your resume first, then NIMBUS can use AI on it.')
+    if (!Number.isInteger(current.revision)) await cloudSave.saveNow()
+    return current.id
+  }
   const nimbus = useNimbusTurns({
     turns: assistantMessages,
     setTurns: setAssistantMessages,
     available: isEditorReady && Boolean(resumeData),
+    usageKey: Number.isInteger(cloud?.revision) ? cloud.id : null,
     adapter: {
       snapshot: snapshotEditorState, restore: restoreHistorySnapshot, applyOperations: applyNimbusOps, buildContext: buildNimbusContext, fitToOnePage: fitResumeToOnePage,
+      runLocal: runLocalNimbus, resumeId: nimbusResumeId, onAction: action => { if (action === 'open-letter') openLetter() },
       // Changes whenever the resume or its presentation changes, so per-item undo knows about hand edits.
       stateKey: () => stableKey([resumeDataRef.current ?? latestEditorStateRef.current.resumeData, latestEditorStateRef.current.resumePresentation, latestEditorStateRef.current.globalFontSize, latestEditorStateRef.current.fontColor, selectedTemplateIdRef.current]),
       pageCount
@@ -2057,6 +2142,8 @@ function MainPage() {
       presentation={editorPresentation}
       onProfilePhotoClick={() => profilePhotoInputRef.current?.click()}
       blankPreview={isScratchResume}
+      pendingParts={isEditorPage ? pendingParts : null}
+      onMoveElement={isEditorPage ? (target, changes) => applyEditorOperations([{ type: 'set_style', target, changes }]) : null}
     />
   </div>
 
@@ -2102,6 +2189,7 @@ function MainPage() {
       resumeData={resumeData} onResumeChange={handleLetterResumeChange} resumeName={resumeName} template={selectedTemplate} presentation={editorPresentation}
       letter={coverLetter ?? createLetter()} onLetterChange={setCoverLetter} messages={letterMessages} setMessages={setLetterMessages}
       jobText={description} onJobTextChange={setDescription} userName={currentUser?.displayName ?? ''}
+      pro={plan.pro} onUpgrade={() => navigate('/plan')} getResumeId={currentUser ? nimbusResumeId : null} usageKey={Number.isInteger(cloud?.revision) ? cloud.id : null}
       included={coverLetterIncluded} onAddToResume={addLetterToResume} onRemoveFromResume={removeLetterFromResume}
       onBackToResume={() => navigate('/workspace/editor')} onBack={() => navigate('/workspace/editor')} onOpenTailor={() => navigate('/workspace/tailor')} />
   </Shell>
@@ -2222,55 +2310,52 @@ function MainPage() {
   </Shell>
 
   const selectionLabel = selectedResumeElement ? describeResumeElement(selectedResumeElement.id).label : ''
-  // ---- NIMBUS guide (PLAN-034): greeting, free local checks, guided tools ----
+  // ---- NIMBUS (docs/nimbus-features-plan.md): the feature menu, guided questions and the Executed list ----
   const nimbusGreeting = greetingFor({ displayName: currentUser?.displayName, resumeName: resumeData?.fullName })
-  const showLocalChecks = () => {
-    const { findings, score } = resumeStrength
-    const visible = plan.pro ? findings : findings.slice(0, 3)
-    const items = withStatus(visible.map((finding, index) => ({ ...finding, id: `c${index + 1}`, locked: Boolean(finding.pro && !plan.pro) })))
-    if (!plan.pro && findings.length > visible.length) items.push({ id: 'c-more', title: `${findings.length - visible.length} more fix${findings.length - visible.length === 1 ? '' : 'es'} found`, why: 'Pro shows every fix the checks find.', kind: 'info', impact: 'low', locked: true, status: 'locked' })
-    const stamp = Date.now()
-    setAssistantMessages(turns => [...turns, { id: `u${stamp}`, role: 'user', text: 'Show quick fixes' }, {
-      id: `a${stamp + 1}`, role: 'assistant', status: 'done',
-      text: findings.length ? `Your resume scores ${score}/100. Here’s what would raise it. Fixes with an arrow apply instantly, no AI needed.` : `Your resume scores ${score}/100 and the checks found nothing to fix.`,
-      items
-    }].slice(-60))
+  const nimbusContext = {
+    resumeData: resumeData ?? {},
+    selection: selectedResumeElement,
+    job: analysis?.jd ? { title: analysis.jd.title ?? '', company: analysis.jd.company ?? '' } : null,
+    sections: resumePresentation.sections ?? {}
   }
-  const askTool = (feature, instruction, extra = {}) => nimbus.run(instruction, { feature, label: extra.label ?? instruction, ...extra })
-  const nimbusTools = [
-    { id: 'review', label: 'Review my resume', onRun: () => nimbus.run('Review my resume. What changes would make it stand out?') },
-    { id: 'trim', label: 'Anything unnecessary?', onRun: () => nimbus.run('Is there any unnecessary information on my resume?') },
-    { id: 'quantify', label: 'Add numbers', pro: true, onRun: () => askTool('quantify', 'Find bullets without numbers and ask me for each one.', { label: 'Add numbers to my bullets' }) },
-    { id: 'tone', label: 'Change tone', pro: true, options: ['Concise', 'Technical', 'Leadership', 'Academic', 'Startup'].map(tone => ({ label: tone, onRun: () => askTool('tone', `Rewrite my resume in a ${tone.toLowerCase()} tone.`, { tone }) })) },
-    { id: 'tailor', label: 'Tailor to my job', pro: true, onRun: () => analysis?.jd ? askTool('tailor', `Tailor my resume to the ${analysis.jd.title || 'job'} I analysed.`) : nimbus.notice('Analyse a job in Job tailoring first, then I can tailor your resume to it.', 'neutral') },
-    { id: 'one-page', label: 'Cut to one page', pro: true, onRun: () => askTool('one-page', 'Cut my resume down to one page.') },
-    { id: 'template', label: 'Suggest templates', pro: true, onRun: () => askTool('template', 'Which templates would suit my resume?') },
-    { id: 'letter', label: 'Cover letter from this', onRun: openLetter }
-  ]
+  // "For you": what the editor's checks found (no AI), most important first, then a few everyday features.
+  const nimbusSuggested = [...new Set([
+    ...resumeStrength.findings.map(finding => featureForFinding(finding.id)).filter(Boolean),
+    ...(analysis?.jd ? ['tailor', 'skills-job'] : []),
+    'spelling', 'summary-rewrite', 'bullets-entry', 'spacing', 'fit-page', 'review'
+  ])]
+  // What is selected on the page decides what comes first.
+  const selectedPath = String(selectedResumeElement?.path ?? '')
+  const nimbusForSelection = /^(experience|projects)\.\d+\.bullets\.\d+$/.test(selectedPath) ? ['bullet-rewrite', 'bullet-number', 'spelling']
+    : selectedPath === 'summary' ? ['summary-rewrite', 'summary-shorten', 'summary-role', 'spelling']
+      : selectedPath === 'headline' ? ['headline-write', 'spelling']
+        : /^skills/.test(selectedPath) ? ['skills-group', 'skills-add', 'skills-dedupe']
+          : /^(experience|projects|education)\.\d+\./.test(selectedPath) ? ['bullets-entry', 'spelling', 'entry-remove']
+            : selectedResumeElement?.id ? ['spelling', 'reset-format'] : []
+  const nimbusTypedIdeas = (question, answers) => question.suggestFrom === 'sectionNames' ? SECTION_NAME_IDEAS[answers.section] ?? [] : []
   const assistantEditor = <NimbusChat
     inputRef={assistantInputRef}
     turns={assistantMessages}
     busy={nimbus.busy}
     phase={nimbus.phase}
     task={nimbus.task}
-    available={isEditorPage}
-    value={assistantInput}
-    onChange={event => setAssistantInput(event.target.value)}
-    onSend={text => { setAssistantInput(''); nimbus.run(text) }}
-    onStop={nimbus.stop}
+    available={isEditorPage && Boolean(resumeData)}
     greeting={nimbusGreeting}
     actions={nimbus}
     pro={plan.pro}
     onUpgrade={() => navigate('/plan')}
-    tools={nimbusTools}
-    checks={{ count: resumeStrength.findings.length, score: resumeStrength.score, onShow: showLocalChecks }}
+    features={RESUME_FEATURES}
+    categories={RESUME_CATEGORIES}
+    featureContext={nimbusContext}
+    suggested={nimbusSuggested}
+    selectionFeatures={nimbusForSelection}
+    typedSuggestions={nimbusTypedIdeas}
+    launch={nimbusLaunch}
+    documentNoun="resume"
   />
   const aiRail = <AiRail
     nimbus={assistantEditor}
-    docks={<>
-      <CoverLetterDock included={letterOnResume} started={Boolean(coverLetter)} onOpen={openLetter} />
-      <EvidenceDock onCompare={openEvidence} canCompare={hasDraft} connected={githubConnection.connected} />
-    </>}
+    docks={<RailDocks letter={{ included: letterOnResume, started: Boolean(coverLetter), onOpen: openLetter }} evidence={{ onOpen: openEvidence, canOpen: hasDraft, connected: githubConnection.connected }} />}
   />
   const formatPanel = <FormatPanel
     selection={selectedResumeElement}
@@ -2278,6 +2363,8 @@ function MainPage() {
     resumeData={resumeData}
     onEditText={(path, value) => handleManualResumeEdit({ path, value })}
     onToggleMark={toggleFormattingMark}
+    linkNames={resumePresentation.linkNames ?? {}}
+    onLinkName={(address, name) => setResumePresentation(current => ({ ...current, linkNames: withLinkName(current.linkNames, address, name) }))}
     overrides={resumePresentation.elementOverrides ?? {}}
     onStyle={(target, changes) => applyEditorOperations([{ type: 'set_style', target, changes }])}
     onClear={target => applyEditorOperations([{ type: 'clear_style', target }])}
@@ -2300,6 +2387,18 @@ function MainPage() {
     onResetAll={resetAllFormatting}
     layout={resumePresentation.layout}
     onLayout={layout => setResumePresentation(({ layout: _previous, ...current }) => Object.keys(layout).length ? { ...current, layout } : current)}
+    structureSlot={<StructurePanel
+      key={selectedResumeElement?.id ?? 'resume'}
+      structure={structureFor(selectedResumeElement, resumeData, resumePresentation.sections ?? {})}
+      addable={selectedResumeElement ? [] : addableSections(resumeData ?? {}, resumePresentation.sections ?? {})}
+      notice={structureNotice}
+      onAction={runStructureAction}
+      onUndo={undoStructureAction}
+      onAddLink={(target, url, name) => {
+        runStructureAction({ type: 'add_link', ...target, url })
+        if (name) setResumePresentation(current => ({ ...current, linkNames: withLinkName(current.linkNames, url, name) }))
+      }}
+    />}
   />
 
   return <Shell immersive studio>

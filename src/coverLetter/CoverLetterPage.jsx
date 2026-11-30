@@ -8,6 +8,7 @@ import { findFont, loadFontsForPresentation } from '../editor/fontRegistry.js'
 import { rangeOffsetsWithin, readMarkedText } from '../editor/inlineMarks.js'
 import { GHOST_HINTS, PAPER_OPTIONS, addressLines, dateOf, roleOf, salutationOf, signoffOf } from '../../shared/letterModel.js'
 import { letterFamilyFor } from './letterDesigns.js'
+import { letterSpacingStyle } from './localLetterFeatures.js'
 
 const asPixels = value => Number.isFinite(value) ? `${value}px` : undefined
 
@@ -112,6 +113,7 @@ export default function CoverLetterPage({
     fontSize: `${baseSize * scale}px`,
     '--page-scale': scale,
     '--letter-paper': paper || '#fff',
+    ...letterSpacingStyle(own.spacing),
     width: pageWidth,
     minHeight: pageHeight,
     height: 'auto'
@@ -202,7 +204,8 @@ export default function CoverLetterPage({
           aria-multiline={readOnly ? undefined : 'true'}
           aria-label={readOnly ? 'Cover letter preview' : 'Editable cover letter'}
           suppressContentEditableWarning
-          spellCheck
+          // The browser's spell checker flags tech and company names (Supabase, TanStack) as mistakes; NIMBUS has its own.
+          spellCheck={false}
           onBlur={commit}
           onMouseUp={event => onSelect?.(describeSelection(event.target))}
         >

@@ -14,10 +14,13 @@ import demoFixture from '../hr/demoFixture.json' with { type: 'json' }
 import { normalizeResumeData } from '../services/resumeData.js'
 import { extractCompleteResumeDocument, extractSourceFallbackDocument, normalizeResumeDocument } from '../services/resumeExtraction.js'
 import { candidatesCsv, candidateSummary, rankCandidates, scoreCandidate, weightsFor } from '../../shared/hrScoring.js'
+import { candidateContact, isEmail } from '../../shared/hrContacts.js'
+import { isScheduled, LIMITS, messageSummary, PURPOSES, validateDetails } from '../../shared/hrInvite.js'
+import { createDemoMailer, createMailer } from '../hr/mailer.js'
 
 // A resume is a few pages; anything far longer is not a resume and would spend the AI budget for nothing.
 const MAX_RESUME_CHARACTERS = 60_000
-const STATUS = { invalid: 400, wrong_password: 400, plan_limit: 403, not_found: 404, opening_full: 409, duplicate: 409, closed: 409, exists: 409, too_large: 413 }
+const STATUS = { invalid: 400, wrong_password: 400, plan_limit: 403, not_found: 404, opening_full: 409, duplicate: 409, closed: 409, exists: 409, not_shortlisted: 409, too_large: 413 }
 const hashOf = value => createHash('sha256').update(String(value ?? '').trim().toLowerCase()).digest('hex')
 
 /**
@@ -63,8 +66,8 @@ async function readResume(document) {
 }
 
 /**
- * createHrRouter({ store, auth, read, aiLimits, aiBudget, limits, limitStore, demo, now }). Everything is swappable
- * for tests. limits: { login, loginPerEmail, register, demo } as { windowMs, limit }. limitStore(name) returns the
+ * createHrRouter({ store, auth, read, aiLimits, aiBudget, limits, limitStore, demo, mailer, now }). Everything is
+ * swappable for tests. limits: { login, loginPerEmail, register, demo, messages } as { windowMs, limit }. limitStore(name) returns the
  * express-rate-limit store for one limiter (Firestore by default; undefined means in memory).
  */
 export function createHrRouter({
@@ -78,6 +81,9 @@ export function createHrRouter({
   limits = {},
   limitStore = name => createFirestoreRateLimitStore({ prefix: name }),
   demo = { enabled: env.hr.demoEnabled, fixture: demoFixture, profile: DEMO_PROFILE },
+  // Emails to candidates. Demo workspaces always use the demo mailer, whatever is configured.
+  mailer = createMailer(),
+  demoMailer = createDemoMailer(),
   now = () => Date.now()
 } = {}) {
   const router = Router()
@@ -88,6 +94,7 @@ export function createHrRouter({
     loginPerEmail: { windowMs: 60 * 60_000, limit: 20 },
     register: { windowMs: 24 * 60 * 60_000, limit: 5 },
     demo: { windowMs: 60 * 60_000, limit: 5 },
+    messages: { windowMs: 60 * 60_000, limit: 30 },
     ...limits
   }
 
@@ -96,6 +103,8 @@ export function createHrRouter({
   const loginEmailLimiter = limiter({ name: 'hr-login-email', ...windows.loginPerEmail, storeFor: limitStore, keyGenerator: request => `email:${hashOf(request.body?.email)}`, failuresOnly: true, message: 'Too many sign-in attempts for this account. Wait an hour and try again.' })
   const registerLimiter = limiter({ name: 'hr-register', ...windows.register, storeFor: limitStore, message: 'Too many new accounts from your network today. Try again tomorrow.' })
   const demoLimiter = limiter({ name: 'hr-demo', ...windows.demo, storeFor: limitStore, message: 'Too many demo workspaces from your network. Try again in an hour.' })
+  // Per HR account, so one account can't send a flood of emails.
+  const messageLimiter = limiter({ name: 'hr-messages', ...windows.messages, storeFor: limitStore, keyGenerator: request => `hr:${request.hrUser.id}`, message: 'You have sent a lot of emails in the last hour. Wait a little and try again.' })
   const sessionFor = (account, expiresAt) => auth.issue(account, expiresAt ? { expiresAt } : {})
 
   // Configured logins (environment) first, then accounts registered through the sign-up form.
@@ -246,6 +255,39 @@ export function createHrRouter({
     }
   })
 
+  // Every shortlisted resume across the account's openings, with the contact details read from the resume.
+  // Shortlisted resumes are never blind (blind mode hides only undecided ones), so names and contacts are included.
+  router.get('/shortlist', async (request, response) => {
+    try {
+      const hrId = request.hrUser.id
+      const openings = await store.listOpenings(hrId)
+      const groups = await Promise.all(openings.map(async opening => {
+        const candidates = await store.listCandidates(hrId, opening.id)
+        const resumes = new Map(candidates.map(candidate => [candidate.id, candidate.resumeData]))
+        const records = new Map(candidates.map(candidate => [candidate.id, candidate]))
+        const ranked = rankCandidates(candidates.map(candidate => candidateSummary(candidate, opening)), weightsFor(opening))
+        return ranked.filter(row => row.status === 'shortlisted').map(row => ({
+          id: row.id,
+          openingId: opening.id,
+          name: row.name,
+          headline: row.headline,
+          score: row.score,
+          rank: row.rank,
+          rankOf: ranked.length,
+          decidedAt: row.decidedAt,
+          fileName: row.fileName,
+          lastMessage: records.get(row.id).lastMessage,
+          messageCount: records.get(row.id).messageCount,
+          ...candidateContact(resumes.get(row.id))
+        }))
+      }))
+      const summary = openings.map(({ id, title, location, employmentType, status }) => ({ id, title, location, employmentType, status }))
+      return response.json({ ok: true, openings: summary, candidates: groups.flat() })
+    } catch (error) {
+      return fail(response, error, 'Could not load the shortlist')
+    }
+  })
+
   router.post('/openings', small, async (request, response) => {
     try {
       return response.status(201).json({ ok: true, opening: await store.createOpening(request.hrUser.id, request.body ?? {}) })
@@ -353,7 +395,7 @@ export function createHrRouter({
     try {
       const opening = await store.getOpening(request.hrUser.id, request.params.openingId)
       const candidate = await store.getCandidate(request.hrUser.id, opening.id, request.params.candidateId)
-      return response.json({ ok: true, candidate: { ...candidateSummary(candidate, opening), resumeData: candidate.resumeData, evaluation: scoreCandidate(candidate.resumeData, opening) } })
+      return response.json({ ok: true, candidate: { ...candidateSummary(candidate, opening), resumeData: candidate.resumeData, evaluation: scoreCandidate(candidate.resumeData, opening), lastMessage: candidate.lastMessage, messageCount: candidate.messageCount } })
     } catch (error) {
       return fail(response, error, 'Could not load this resume')
     }
@@ -367,6 +409,51 @@ export function createHrRouter({
       return response.json({ ok: true, candidate: candidateSummary(await store.getCandidate(request.hrUser.id, opening.id, request.params.candidateId), opening) })
     } catch (error) {
       return fail(response, error, 'Could not save this decision')
+    }
+  })
+
+  // Emails to a shortlisted candidate. { purpose, details, subject, body, to?, calendar? }: the details are checked
+  // again here (shared/hrInvite.js); the subject and body are what HR reviewed and maybe edited. The address is the
+  // one on the resume; `to` is used only when the resume has none.
+  router.post('/openings/:openingId/candidates/:candidateId/messages', messageLimiter, small, async (request, response) => {
+    const { purpose, details, subject, body, to, calendar } = request.body ?? {}
+    if (!PURPOSES.includes(purpose)) return response.status(400).json({ ok: false, code: 'invalid', error: 'Choose what this email is for.', fields: { purpose: 'Choose what this email is for.' } })
+    const { value, errors } = validateDetails(purpose, details && typeof details === 'object' ? details : {}, { now: now() })
+    const cleanSubject = typeof subject === 'string' ? subject.replace(/\s+/g, ' ').trim() : ''
+    const cleanBody = typeof body === 'string' ? body.replace(/\r\n?/g, '\n').trim() : ''
+    if (!cleanSubject) errors.subject = 'Add a subject line.'
+    else if (cleanSubject.length > LIMITS.subject) errors.subject = `Keep the subject under ${LIMITS.subject} characters.`
+    if (cleanBody.length < 20) errors.body = 'Write the email before sending it.'
+    else if (cleanBody.length > LIMITS.body) errors.body = 'Keep the email under 5,000 characters.'
+    try {
+      const hrId = request.hrUser.id
+      const opening = await store.getOpening(hrId, request.params.openingId)
+      const candidate = await store.getCandidate(hrId, opening.id, request.params.candidateId)
+      if (candidate.status !== 'shortlisted') throw new HrStoreError('not_shortlisted', 'Only shortlisted candidates can be emailed from here. Shortlist them first.')
+      const resumeEmail = String(candidate.resumeData?.email ?? '').trim()
+      const recipient = isEmail(resumeEmail) ? resumeEmail : String(to ?? '').trim().slice(0, 254)
+      if (!isEmail(recipient)) errors.to = 'Enter the candidate’s email address.'
+      if (purpose === 'reschedule' && !isScheduled(candidate.lastMessage?.purpose)) errors.purpose = 'Send an interview invite before rescheduling it.'
+      if (Object.keys(errors).length) return response.status(400).json({ ok: false, code: 'invalid', error: 'Check the highlighted fields.', fields: errors })
+      const account = await store.getAccount(hrId)
+      const from = { name: value.senderName, email: account.email }
+      const withCalendar = calendar === true && isScheduled(purpose)
+      const delivery = await (request.hrUser.demo ? demoMailer : mailer).send({ to: recipient, from, replyTo: value.contactEmail || account.email, subject: cleanSubject, text: cleanBody, calendar: withCalendar })
+      const summary = messageSummary(purpose, value, new Date(now()).toISOString())
+      const message = await store.addMessage(hrId, opening.id, candidate.id, { purpose, to: recipient, from, subject: cleanSubject, body: cleanBody, details: value, calendar: withCalendar, delivery }, summary)
+      return response.status(201).json({ ok: true, message, lastMessage: summary })
+    } catch (error) {
+      return fail(response, error, 'Could not send this email')
+    }
+  })
+
+  router.get('/openings/:openingId/candidates/:candidateId/messages', async (request, response) => {
+    try {
+      const opening = await store.getOpening(request.hrUser.id, request.params.openingId)
+      await store.getCandidate(request.hrUser.id, opening.id, request.params.candidateId)
+      return response.json({ ok: true, messages: await store.listMessages(request.hrUser.id, opening.id, request.params.candidateId) })
+    } catch (error) {
+      return fail(response, error, 'Could not load the emails')
     }
   })
 

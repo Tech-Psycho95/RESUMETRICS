@@ -40,6 +40,11 @@ export async function saveResume(id, baseRevision, fields, { keepalive = false }
   return data.resume
 }
 
+/** NIMBUS AI edits used on each resume: { pro, limit, resumes: [{ resumeId, used }] }. */
+export async function getNimbusUsage() {
+  return authenticatedFetch('/api/nimbus/usage')
+}
+
 /** Newest first, including each resume's content for the dashboard preview. */
 export async function listResumes() {
   return (await authenticatedFetch('/api/user/resumes')).resumes
@@ -130,4 +135,18 @@ export async function updateSavedJob(key, changes) {
 
 export async function deleteSavedJob(key) {
   await authenticatedFetch(`/api/jobs/saved/${encodeURIComponent(key)}`, { method: 'DELETE' })
+}
+
+// "Did you apply?": postings opened with an Apply button that the app still asks about. Each: { key, job, openedAt }.
+export async function listApplyChecks() {
+  return (await authenticatedFetch('/api/jobs/apply-checks')).checks
+}
+
+export async function addApplyCheck(key, job) {
+  return (await authenticatedFetch(`/api/jobs/apply-checks/${encodeURIComponent(key)}`, { method: 'PUT', body: JSON.stringify({ job }) })).check
+}
+
+/** answer: 'applied' | 'no'. Resolves the saved job for 'applied', else null. */
+export async function answerApplyCheck(key, answer) {
+  return (await authenticatedFetch(`/api/jobs/apply-checks/${encodeURIComponent(key)}/answer`, { method: 'POST', body: JSON.stringify({ answer }) })).job
 }

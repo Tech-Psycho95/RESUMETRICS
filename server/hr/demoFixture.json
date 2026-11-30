@@ -24,13 +24,17 @@
   "candidates": [
     {
       "fileName": "ananya-kulkarni-resume.pdf",
+      "status": "shortlisted",
       "resumeData": {
         "fullName": "Ananya Kulkarni",
         "headline": "Frontend Engineer",
         "email": "ananya.kulkarni@example.com",
         "phone": "+91 90000 11101",
         "location": "Pune, India",
-        "links": [],
+        "links": [
+          { "label": "Portfolio", "url": "https://ananya-kulkarni.example.com" },
+          { "label": "Case studies", "url": "https://ananya-kulkarni.example.com/case-studies" }
+        ],
         "summary": "Frontend engineer with 4+ years building React and TypeScript web apps. Ships accessible component libraries from Figma designs, tests them with Jest, and cares about page speed.",
         "skills": {
           "languages": [
@@ -196,7 +200,9 @@
         "email": "kavya.menon@example.com",
         "phone": "+91 90000 11103",
         "location": "Kochi, India",
-        "links": [],
+        "links": [
+          { "label": "Dashboards", "url": "https://kavya-menon.example.com/dashboards" }
+        ],
         "summary": "Data analyst with 3 years turning sales and operations data into dashboards and reports. Learning web development in my spare time.",
         "skills": {
           "languages": [
