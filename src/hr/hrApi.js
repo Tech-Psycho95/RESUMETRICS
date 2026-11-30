@@ -92,12 +92,17 @@ export const hrApi = {
     saveSession({ token: data.token, expiresAt: data.expiresAt, email: session?.email ?? '' })
   },
   listOpenings: () => request('/openings'),
+  /** → { openings: [{ id, title, location, employmentType, status }], candidates: [shortlisted, with contact details] } */
+  listShortlist: () => request('/shortlist'),
   createOpening: fields => request('/openings', { method: 'POST', body: fields }).then(data => data.opening),
   getOpening: openingId => request(`/openings/${id(openingId)}`),
   updateOpening: (openingId, fields) => request(`/openings/${id(openingId)}`, { method: 'PUT', body: fields }).then(data => data.opening),
   deleteOpening: openingId => request(`/openings/${id(openingId)}`, { method: 'DELETE' }),
   uploadCandidate: (openingId, fileName, document) => request(`/openings/${id(openingId)}/candidates`, { method: 'POST', body: { fileName, document } }).then(data => data.candidate),
   getCandidate: (openingId, candidateId) => request(`/openings/${id(openingId)}/candidates/${id(candidateId)}`).then(data => data.candidate),
+  /** { purpose, details, subject, body, to?, calendar? } → { message, lastMessage }. A field problem rejects with error.fields. */
+  sendMessage: (openingId, candidateId, email) => request(`/openings/${id(openingId)}/candidates/${id(candidateId)}/messages`, { method: 'POST', body: email }),
+  listMessages: (openingId, candidateId) => request(`/openings/${id(openingId)}/candidates/${id(candidateId)}/messages`).then(data => data.messages),
   deleteCandidate: (openingId, candidateId) => request(`/openings/${id(openingId)}/candidates/${id(candidateId)}`, { method: 'DELETE' }),
   /** { blind?, weights?, status? } → { opening, weights } */
   updateSettings: (openingId, settings) => request(`/openings/${id(openingId)}/settings`, { method: 'PATCH', body: settings }),

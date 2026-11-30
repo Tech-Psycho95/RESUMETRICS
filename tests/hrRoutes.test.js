@@ -20,7 +20,11 @@ const resumes = {
   ben: { fullName: 'Ben Ito', headline: 'Accountant', skills: { technical: ['Excel'] }, experience: [], education: [] },
   // Same person as Asha (same email), different file text: a duplicate found only after reading.
   'asha again': { fullName: 'Asha R.', email: 'asha@example.com', skills: { technical: ['React'] }, experience: [], education: [] },
-  cara: { fullName: '=Cara "CJ" Jones', email: 'cara@example.com', headline: 'UI developer', skills: { technical: ['JavaScript', 'CSS'] }, experience: [], education: [] }
+  cara: {
+    fullName: '=Cara "CJ" Jones', email: 'cara@example.com', phone: '+91 98765 43210', location: 'Goa', headline: 'UI developer', skills: { technical: ['JavaScript', 'CSS'] }, experience: [], education: [],
+    // Shown on the Shortlisted page: only http(s) addresses, each once, named by their label or their site.
+    links: [{ label: 'Portfolio', url: 'cara.example.com/work' }, { label: 'Evil', url: 'javascript:alert(1)' }, { label: '', url: 'https://www.behance.net/cara' }, { label: 'Again', url: 'https://cara.example.com/work/' }]
+  }
 }
 resumes.asha.email = 'asha@example.com'
 let busy = false
@@ -29,9 +33,13 @@ const read = async source => {
   return { resumeData: resumes[source.rawText.trim()] ?? {}, parsedBy: 'ai' }
 }
 
+// Emails to candidates go through this stand-in mailer, so the test can see what would be sent.
+const sentMail = []
+const mailer = { async send(mail) { sentMail.push(mail); return { mode: 'live', status: 'sent', provider: 'test', providerId: `m${sentMail.length}` } } }
+
 const app = express()
 app.set('env', 'test')
-app.use('/api/hr', createHrRouter({ store, auth, read, aiLimits: (_request, _response, next) => next(), aiBudget: (_request, _response, next) => next(), limitStore: () => undefined, limits: { login: { windowMs: 60_000, limit: 100 }, loginPerEmail: { windowMs: 60_000, limit: 100 }, register: { windowMs: 60_000, limit: 100 } }, demo: { enabled: false }, now: () => clock }))
+app.use('/api/hr', createHrRouter({ store, auth, read, aiLimits: (_request, _response, next) => next(), aiBudget: (_request, _response, next) => next(), limitStore: () => undefined, limits: { login: { windowMs: 60_000, limit: 100 }, loginPerEmail: { windowMs: 60_000, limit: 100 }, register: { windowMs: 60_000, limit: 100 }, messages: { windowMs: 60_000, limit: 14 } }, demo: { enabled: false }, mailer, now: () => clock }))
 const server = await new Promise(resolve => { const listening = app.listen(0, '127.0.0.1', () => resolve(listening)) })
 const call = async (method, path, { token, body } = {}) => {
   const response = await fetch(`http://127.0.0.1:${server.address().port}/api/hr${path}`, {
@@ -148,6 +156,73 @@ try {
   assert.match(csv[1], /^1,Asha Rao,asha@example.com/)
   assert.match(csv[2], /^2,"'=Cara ""CJ"" Jones",cara@example.com/)
 
+  // Shortlisted page: shortlisted resumes only, across openings, with contact details read from the resume.
+  assert.equal((await call('GET', '/shortlist')).status, 401)
+  const shortlist = await call('GET', '/shortlist', { token })
+  assert.equal(shortlist.status, 200)
+  assert.deepEqual(shortlist.body.openings.map(opening => opening.title), ['Frontend Developer'])
+  assert.deepEqual(shortlist.body.candidates.map(row => row.name).sort(), ['=Cara "CJ" Jones', 'Asha Rao'])
+  const caraRow = shortlist.body.candidates.find(row => row.name.includes('Cara'))
+  assert.equal(caraRow.openingId, openingId)
+  assert.equal(caraRow.email, 'cara@example.com')
+  assert.equal(caraRow.phone, '+91 98765 43210')
+  assert.equal(caraRow.location, 'Goa')
+  assert.deepEqual(caraRow.links, [{ label: 'Portfolio', url: 'https://cara.example.com/work' }, { label: 'behance.net', url: 'https://www.behance.net/cara' }])
+  assert.equal(caraRow.rankOf, 3)
+  assert.ok(caraRow.decidedAt)
+  assert.equal(caraRow.resumeData, undefined)
+  assert.deepEqual(shortlist.body.candidates.find(row => row.name === 'Asha Rao').links, [])
+  assert.equal(caraRow.lastMessage, null)
+
+  // Emails to shortlisted candidates. The clock reads Friday 13 November 2026, 2:30 PM in India.
+  const caraId = cara.body.candidate.id
+  const benId = ben.body.candidate.id
+  const messagesOf = id => `/openings/${openingId}/candidates/${id}/messages`
+  const sender = { role: 'Frontend Developer', company: 'TalentCo', senderName: 'Meera Iyer', senderTitle: 'HR Manager', contactEmail: 'meera@talentco.in', contactPhone: '' }
+  const invite = { ...sender, mode: 'in_person', date: '2026-11-18', time: '11:00', duration: 45, timeZone: 'Asia/Kolkata', address: '4th floor, Baner Road, Pune', bring: ['A government photo ID'], replyBy: '2026-11-16' }
+  const email = (purpose, details, extra = {}) => ({ purpose, details, subject: 'Interview invitation: Frontend Developer at TalentCo', body: 'Dear Cara,\n\nWe would like to invite you to an interview.\n\nKind regards,\nMeera', ...extra })
+  assert.equal((await call('POST', messagesOf(caraId), { body: email('interview', invite) })).status, 401)
+  const notShortlisted = await call('POST', messagesOf(benId), { token, body: email('interview', invite, { to: 'ben@example.com' }) })
+  assert.equal(notShortlisted.status, 409)
+  assert.equal(notShortlisted.body.code, 'not_shortlisted')
+  const badDetails = await call('POST', messagesOf(caraId), { token, body: email('interview', { ...invite, date: '2026-11-12', address: '' }, { subject: ' ', body: 'Hi' }) })
+  assert.equal(badDetails.status, 400)
+  assert.deepEqual(Object.keys(badDetails.body.fields).sort(), ['address', 'body', 'date', 'replyBy', 'subject'])
+  assert.equal((await call('POST', messagesOf(caraId), { token, body: email('party', invite) })).status, 400)
+  assert.match((await call('POST', messagesOf(caraId), { token, body: email('reschedule', invite) })).body.fields.purpose, /before rescheduling/)
+  assert.equal(sentMail.length, 0, 'nothing is sent when a check fails')
+
+  // A valid invite: sent to the address on the resume (a different "to" is ignored), recorded with its delivery.
+  const sent = await call('POST', messagesOf(caraId), { token, body: email('interview', invite, { to: 'someone.else@example.com', calendar: true }) })
+  assert.equal(sent.status, 201)
+  assert.equal(sent.body.message.to, 'cara@example.com')
+  assert.equal(sent.body.message.calendar, true)
+  assert.deepEqual(sent.body.message.delivery, { mode: 'live', status: 'sent', provider: 'test', providerId: 'm1' })
+  assert.deepEqual(sent.body.lastMessage, { purpose: 'interview', label: 'Invite sent', sentAt: new Date(clock).toISOString(), interviewAt: '2026-11-18T05:30:00.000Z', whenLabel: 'Wed 18 Nov, 11:00 AM IST' })
+  assert.deepEqual(sentMail[0], { to: 'cara@example.com', from: { name: 'Meera Iyer', email: 'abc@gmail.com' }, replyTo: 'meera@talentco.in', subject: 'Interview invitation: Frontend Developer at TalentCo', text: 'Dear Cara,\n\nWe would like to invite you to an interview.\n\nKind regards,\nMeera', calendar: true })
+  // The Shortlisted page and the resume panel show it; the history lists it.
+  assert.equal((await call('GET', '/shortlist', { token })).body.candidates.find(row => row.id === caraId).lastMessage.whenLabel, 'Wed 18 Nov, 11:00 AM IST')
+  assert.equal((await call('GET', `/openings/${openingId}/candidates/${caraId}`, { token })).body.candidate.messageCount, 1)
+  // Rescheduling is possible once an interview was sent.
+  clock += 60_000
+  const moved = await call('POST', messagesOf(caraId), { token, body: email('reschedule', { ...invite, date: '2026-11-19', time: '15:30', reason: 'The interviewer is away.', previousLabel: 'Wed 18 Nov, 11:00 AM IST' }) })
+  assert.equal(moved.status, 201)
+  assert.equal(moved.body.lastMessage.label, 'Interview moved')
+  const history = await call('GET', messagesOf(caraId), { token })
+  assert.deepEqual(history.body.messages.map(message => message.purpose), ['reschedule', 'interview'])
+  assert.equal(history.body.messages[1].details.address, '4th floor, Baner Road, Pune')
+  assert.equal(history.body.messages[0].details.reason, 'The interviewer is away.')
+  // A resume without an email needs a typed address.
+  await call('PATCH', `/openings/${openingId}/candidates/${benId}`, { token, body: { status: 'shortlisted' } })
+  const noAddress = await call('POST', messagesOf(benId), { token, body: email('documents', { ...sender, items: ['Educational certificates and mark sheets'], dueBy: '2026-11-20' }) })
+  assert.match(noAddress.body.fields.to, /email address/)
+  const typed = await call('POST', messagesOf(benId), { token, body: email('documents', { ...sender, items: ['Educational certificates and mark sheets'], dueBy: '2026-11-20' }, { to: ' ben.ito@example.com ' }) })
+  assert.equal(typed.status, 201)
+  assert.equal(typed.body.message.to, 'ben.ito@example.com')
+  assert.equal(typed.body.lastMessage.interviewAt, null)
+  await call('PATCH', `/openings/${openingId}/candidates/${benId}`, { token, body: { status: 'new' } })
+  assert.equal((await call('GET', messagesOf('aaaaaaaaaaaa'), { token })).status, 404)
+
   // Settings: custom weights re-rank (keywords only), blind mode hides the best name in the list, bad weights refused.
   const weighted = await call('PATCH', `/openings/${openingId}/settings`, { token, body: { weights: { skills: 0, experience: 0, education: 0, keywords: 100 } } })
   assert.deepEqual(weighted.body.weights, { keywords: 100, experience: 0, skills: 0, completeness: 0 })
@@ -180,9 +255,19 @@ try {
   assert.equal((await call('DELETE', `/openings/${openingId}/candidates/${cara.body.candidate.id}`, { token })).body.code, 'closed')
   assert.equal((await call('PUT', `/openings/${openingId}`, { token, body: job() })).body.code, 'closed')
   assert.equal((await call('PATCH', `/openings/${openingId}/settings`, { token, body: { status: 'reopen' } })).status, 400)
+  // Emails still go out from a closed opening: closing stops applicants, interviews go ahead.
+  assert.equal((await call('POST', `/openings/${openingId}/candidates/${cara.body.candidate.id}/messages`, { token, body: { purpose: 'shortlisted', details: { role: 'Frontend Developer', company: 'TalentCo', senderName: 'Meera Iyer', nextSteps: 'We will call you.' }, subject: 'You are shortlisted', body: 'Dear Cara, you have been shortlisted for the next round.' } })).status, 201)
   assert.equal((await call('PATCH', `/openings/${openingId}/settings`, { token, body: { status: 'open' } })).body.opening.status, 'open')
   assert.equal((await call('POST', `/openings/${openingId}/candidates/bulk`, { token, body: { ids: [cara.body.candidate.id], action: 'remove' } })).body.removed, 1)
   assert.equal((await call('GET', `/openings/${openingId}`, { token })).body.opening.candidateCount, 2)
+  // Removing a resume removes the emails recorded for it.
+  assert.equal([...db.docs.keys()].some(key => key.includes(`${cara.body.candidate.id}/messages/`)), false)
+  assert.equal([...db.docs.keys()].some(key => key.includes('/messages/')), true, 'other candidates keep theirs')
+
+  // At most 14 emails an hour per account here (30 in production): the next is refused before anything is checked.
+  const flood = []
+  for (let index = 0; index < 12; index += 1) flood.push((await call('POST', `/openings/${openingId}/candidates/${ben.body.candidate.id}/messages`, { token, body: {} })).status)
+  assert.equal(flood.at(-1), 429)
 
   // Editing the job re-ranks immediately (scores are computed on read).
   await call('PUT', `/openings/${openingId}`, { token, body: job({ mustHave: ['Excel'] }) })
@@ -229,6 +314,7 @@ try {
   // Another HR account sees none of this account's openings.
   const other = (await call('POST', '/auth/login', { body: { email: 'other@corp.com', password: 'secret1' } })).body.token
   assert.equal((await call('GET', '/openings', { token: other })).body.openings.length, 0)
+  assert.deepEqual((await call('GET', '/shortlist', { token: other })).body.candidates, [])
   const mine = (await call('GET', '/openings', { token })).body.openings[0].id
   assert.equal((await call('GET', `/openings/${mine}`, { token: other })).status, 404)
   assert.equal((await quietly(() => call('GET', '/openings/../../x', { token }))).status, 404)

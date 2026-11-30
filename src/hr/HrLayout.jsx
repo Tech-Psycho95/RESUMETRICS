@@ -37,6 +37,7 @@ export default function HrLayout() {
         <nav className="hr-nav" aria-label="HR portal">
           <NavLink to="/hr" end><Icon name="overview" />Overview</NavLink>
           <NavLink to="/hr/openings"><Icon name="openings" />Job openings</NavLink>
+          <NavLink to="/hr/shortlisted"><Icon name="shortlist" />Shortlisted</NavLink>
           <NavLink to="/hr/profile"><Icon name="company" />Company profile</NavLink>
           <NavLink to="/hr/plan"><Icon name="plan" />Plan &amp; billing</NavLink>
         </nav>

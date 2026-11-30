@@ -47,7 +47,7 @@ export default function HrOverview() {
       <div><span>Open roles</span><b>{openings ? open.length : '–'}</b>{openings && openings.length > open.length && <small>{openings.length - open.length} closed</small>}</div>
       <div><span>Resumes evaluated</span><b>{openings ? resumes : '–'}</b></div>
       <div><span>Awaiting review</span><b>{openings ? awaiting : '–'}</b><small>in open roles</small></div>
-      <div><span>Shortlisted</span><b>{openings ? shortlisted : '–'}</b></div>
+      <div><span>Shortlisted</span><b>{openings ? shortlisted : '–'}</b>{shortlisted > 0 && <small><Link className="hr-figure-link" to="/hr/shortlisted">See contacts</Link></small>}</div>
     </section>
 
     {error && <p className="hr-alert hr-alert--error" role="alert">{error}</p>}

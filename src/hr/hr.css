@@ -363,7 +363,7 @@
   .hr-login { grid-template-columns: 1fr; }
   .hr-login-side { border-right: 0; border-bottom: 1px solid var(--hr-line-2); }
   .hr-login-side h2 { margin-top: 12px; }
-  .hr-table:not(.hr-table--ranked) th:nth-child(n+4), .hr-table:not(.hr-table--ranked) td:nth-child(n+4) { display: none; }
+  .hr-table:not(.hr-table--ranked):not(.hr-table--shortlist) th:nth-child(n+4), .hr-table:not(.hr-table--ranked):not(.hr-table--shortlist) td:nth-child(n+4) { display: none; }
 }
 @media (max-width: 560px) {
   .hr-field-row, .hr-requirements { grid-template-columns: 1fr; }
@@ -668,3 +668,129 @@
   .hr-table--ranked .hr-row-link.is-selected { background: var(--accent-softer, #f7f5ff); box-shadow: inset 3px 0 0 var(--hr-accent); }
 }
 .hr-confirm-note { display: block; margin-top: 2px; font-size: 12px; font-weight: 500; color: var(--hr-muted); }
+
+/* ---------- shortlisted (HrShortlist.jsx) ---------- */
+.hr-figure-link { color: var(--hr-accent); font-weight: 600; text-underline-offset: 3px; }
+.hr-filter-select select { border: 1px solid var(--hr-line-2); border-radius: 8px; padding: 7px 30px 7px 11px; font: inherit; font-size: 13px; font-weight: 600; color: var(--hr-ink-2); background: #fff; max-width: 280px; cursor: pointer; }
+.hr-filter-select select:focus { outline: none; border-color: var(--hr-accent); box-shadow: 0 0 0 3px rgba(var(--accent-rgb, 91, 69, 228), .2); }
+.hr-sl-wrap { container-type: inline-size; }
+.hr-table--shortlist { table-layout: fixed; }
+.hr-table--shortlist td { vertical-align: top; }
+.hr-sl-col-name { width: 25%; }
+.hr-sl-col-score { width: 120px; }
+.hr-sl-col-contact { width: 31%; }
+.hr-sl-col-links { width: 20%; }
+.hr-sl-col-outreach { width: 196px; }
+.hr-sl-name a { text-decoration: none; }
+.hr-sl-name b { overflow-wrap: anywhere; }
+.hr-sl-name a:hover b { color: var(--hr-accent); text-decoration: underline; text-underline-offset: 3px; }
+.hr-sl-place { display: inline-flex; align-items: center; gap: 4px; margin-top: 4px; color: var(--hr-faint); font-size: 12px; }
+.hr-sl-place .hr-icon { width: 13px; height: 13px; }
+.hr-sl-score { white-space: nowrap; }
+.hr-sl-line { display: flex; align-items: center; gap: 8px; min-width: 0; min-height: 26px; }
+.hr-sl-line > .hr-icon { width: 15px; height: 15px; color: var(--hr-faint); }
+.hr-sl-line.is-missing > .hr-icon { color: var(--hr-fair); }
+.hr-contact { display: inline-flex; align-items: center; gap: 2px; min-width: 0; max-width: 100%; }
+.hr-contact a, .hr-contact > span { color: var(--hr-ink); text-decoration: none; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; min-width: 0; }
+.hr-contact a:hover { color: var(--hr-accent); text-decoration: underline; text-underline-offset: 3px; }
+.hr-copy { flex: none; display: grid; place-items: center; width: 26px; height: 26px; border: 1px solid transparent; border-radius: 7px; background: none; color: var(--hr-faint); cursor: pointer; }
+.hr-copy .hr-icon { width: 15px; height: 15px; }
+.hr-copy:hover { color: var(--hr-accent); border-color: var(--hr-accent-border); background: var(--accent-softer, #f7f5ff); }
+.hr-contact-missing { color: var(--hr-faint); font-size: 12.5px; }
+.hr-sl-line.is-missing .hr-contact-missing { color: var(--hr-fair); font-weight: 600; }
+.hr-sl-links .hr-tags { padding-top: 2px; }
+.hr-sl-links .hr-tags { display: flex; max-width: 100%; }
+.hr-sl-link { text-decoration: none; color: var(--hr-accent-ink); white-space: nowrap; max-width: 100%; min-width: 0; }
+.hr-sl-link > span { overflow: hidden; text-overflow: ellipsis; }
+.hr-sl-link .hr-icon { width: 13px; height: 13px; }
+.hr-sl-link:hover { border-color: var(--hr-accent); background: var(--accent-softer, #f7f5ff); }
+.hr-sl-outreach .hr-status { display: inline-flex; align-items: center; gap: 5px; }
+.hr-sl-outreach .hr-status .hr-icon { width: 13px; height: 13px; }
+.hr-sl-email-btn { margin-top: 8px; min-height: 32px; padding: 0 12px; font-size: 13px; }
+.hr-sl-email-btn .hr-icon { width: 16px; height: 16px; }
+
+/* Narrow space (a phone, or a small laptop beside the sidebar): each person becomes a card (name and score, then
+   contact lines and links). A container query, because the room left by the sidebar is what matters. */
+@container (max-width: 760px) {
+  .hr-table--shortlist, .hr-table--shortlist tbody { display: block; width: 100%; min-width: 0; }
+  .hr-table--shortlist thead, .hr-table--shortlist colgroup { display: none; }
+  .hr-table--shortlist tbody tr { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 8px 12px; padding: 14px 16px; border-top: 1px solid var(--hr-line); }
+  .hr-table--shortlist tbody tr:first-child { border-top: 0; }
+  .hr-table--shortlist td { display: block; padding: 0; border: 0; min-width: 0; }
+  .hr-table--shortlist .hr-sl-score { text-align: right; }
+  .hr-table--shortlist .hr-sl-contact, .hr-table--shortlist .hr-sl-links { grid-column: 1 / -1; }
+  .hr-table--shortlist .hr-sl-outreach { grid-column: 1 / -1; display: flex; align-items: center; flex-wrap: wrap; gap: 4px 10px; padding-top: 10px; border-top: 1px dashed var(--hr-line-2); }
+  .hr-table--shortlist .hr-sl-outreach .hr-sub { margin: 0; }
+  .hr-table--shortlist .hr-sl-email-btn { margin: 0 0 0 auto; }
+}
+@media (max-width: 700px) {
+  .hr-filter-select, .hr-filter-select select { width: 100%; max-width: none; }
+}
+
+/* ---------- email to a shortlisted candidate (InviteDialog.jsx) ---------- */
+.hr-modal--invite { width: min(720px, calc(100vw - 32px)); }
+.hr-inv-steps { list-style: none; display: flex; gap: 14px; flex-wrap: wrap; margin: 10px 0 0; padding: 0; font-size: 12.5px; font-weight: 600; color: var(--hr-faint); }
+.hr-inv-steps li { display: inline-flex; align-items: center; gap: 6px; }
+.hr-inv-steps span { display: grid; place-items: center; width: 20px; height: 20px; border-radius: 50%; border: 1px solid var(--hr-line-2); font-size: 11px; }
+.hr-inv-steps .is-current { color: var(--hr-accent-ink); }
+.hr-inv-steps .is-current span { background: var(--hr-accent); border-color: var(--hr-accent); color: #fff; }
+.hr-inv-steps .is-done { color: var(--hr-ink-2); }
+.hr-inv-steps .is-done span { background: var(--hr-accent-soft); border-color: var(--hr-accent-border); color: var(--hr-accent-ink); }
+.hr-inv-purposes { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; }
+.hr-inv-purpose { display: flex; align-items: flex-start; gap: 12px; text-align: left; padding: 14px; border: 1px solid var(--hr-line-2); border-radius: 12px; background: #fff; cursor: pointer; transition: border-color .15s, background-color .15s, box-shadow .15s; }
+.hr-inv-purpose:hover:not(:disabled) { border-color: var(--hr-accent); background: var(--accent-softer, #f7f5ff); box-shadow: 0 6px 18px rgba(23, 32, 51, .06); }
+.hr-inv-purpose:disabled { opacity: .55; cursor: not-allowed; }
+.hr-inv-purpose b { display: block; font-size: 14px; font-weight: 650; }
+.hr-inv-purpose small { display: block; margin-top: 3px; color: var(--hr-muted); font-size: 12.5px; line-height: 1.45; }
+.hr-inv-purpose-icon { flex: none; display: grid; place-items: center; width: 36px; height: 36px; border-radius: 10px; background: var(--hr-accent-soft); color: var(--hr-accent); }
+.hr-inv-form { gap: 0; }
+.hr-inv-form fieldset { border: 0; margin: 0; padding: 14px 0; display: grid; gap: 12px; }
+.hr-inv-form fieldset + fieldset { border-top: 1px solid var(--hr-line); }
+.hr-inv-form legend { float: left; width: 100%; padding: 0; font-size: 15px; font-weight: 650; letter-spacing: -.01em; }
+.hr-inv-form .hr-field textarea { min-height: 0; }
+.hr-field-row--3 { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+.hr-inv-modes { flex-wrap: wrap; justify-self: start; }
+.hr-inv-checks { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px 14px; padding: 4px 0 6px; }
+.hr-inv-checks .hr-check { font-weight: 500; align-items: flex-start; line-height: 1.4; }
+.hr-inv-checks .hr-check input { margin-top: 1px; flex: none; }
+.hr-inv-demo { display: flex; align-items: flex-start; gap: 8px; padding: 9px 12px; border-radius: 10px; background: var(--hr-fair-soft); color: #7a3e06; font-size: 12.5px; font-weight: 600; line-height: 1.45; }
+.hr-inv-demo .hr-icon { width: 16px; height: 16px; margin-top: 1px; }
+.hr-inv-mail { border: 1px solid var(--hr-line-2); border-radius: 12px; overflow: hidden; background: #fff; }
+.hr-inv-mail-row { display: flex; align-items: center; gap: 8px; min-height: 42px; padding: 0 14px; border-bottom: 1px solid var(--hr-line); font-size: 13.5px; min-width: 0; }
+.hr-inv-mail-row > span:first-child { flex: none; width: 58px; color: var(--hr-muted); font-size: 12.5px; font-weight: 600; }
+.hr-inv-mail-row b { font-weight: 600; }
+.hr-inv-mail-row .hr-muted { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.hr-inv-mail-row input { flex: 1; min-width: 0; border: 0; padding: 10px 0; font: inherit; font-weight: 600; color: var(--hr-ink); background: none; }
+.hr-inv-mail-row input:focus { outline: none; }
+.hr-inv-mail-row:focus-within { background: var(--accent-softer, #f7f5ff); }
+.hr-inv-mail-row.has-error { background: var(--hr-weak-soft); }
+.hr-inv-mail > .hr-field-error { display: block; padding: 4px 14px; font-size: 12px; }
+.hr-inv-mail-body { display: block; width: 100%; min-height: 300px; border: 0; padding: 14px; font: inherit; font-size: 13.5px; line-height: 1.6; color: var(--hr-ink); resize: vertical; }
+.hr-inv-mail-body:focus { outline: none; box-shadow: inset 0 0 0 2px rgba(var(--accent-rgb, 91, 69, 228), .25); }
+.hr-inv-attach { display: flex; align-items: center; justify-content: space-between; gap: 10px; flex-wrap: wrap; padding: 10px 14px; border-top: 1px solid var(--hr-line); background: #fafbfd; }
+.hr-inv-attach .hr-link { display: inline-flex; align-items: center; gap: 6px; font-size: 12.5px; }
+.hr-inv-attach .hr-icon { width: 15px; height: 15px; }
+.hr-inv-sent { text-align: center; justify-items: center; padding: 30px 26px; gap: 8px; }
+.hr-inv-sent-mark { display: grid; place-items: center; width: 52px; height: 52px; border-radius: 50%; background: var(--hr-strong-soft); color: var(--hr-strong); margin-bottom: 6px; }
+.hr-inv-sent-mark .hr-icon { width: 26px; height: 26px; stroke-width: 2.2; }
+.hr-inv-sent .hr-inv-demo { margin-top: 10px; text-align: left; }
+@media (max-width: 640px) {
+  .hr-inv-purposes, .hr-inv-checks, .hr-field-row--3 { grid-template-columns: 1fr; }
+  .hr-modal--invite { top: auto; bottom: 0; left: 0; right: 0; transform: none; width: 100vw; max-height: calc(100vh - 24px); border-radius: 18px 18px 0 0; }
+}
+.hr-modal--invite .hr-modal-actions { align-items: center; gap: 12px; }
+/* Above the resume panel, which it can open from. */
+.hr-scrim--over { z-index: 50; }
+.hr-modal--invite { z-index: 51; }
+/* The resume panel: email button and history. */
+.hr-decision-email { display: grid; gap: 6px; padding-bottom: 12px; margin-bottom: 12px; border-bottom: 1px dashed var(--hr-line-2); justify-items: start; }
+.hr-mail-list { list-style: none; margin: 0; padding: 0; display: grid; gap: 8px; }
+.hr-mail-list details { border: 1px solid var(--hr-line-2); border-radius: 10px; background: #fff; }
+.hr-mail-list summary { display: flex; justify-content: space-between; gap: 12px; padding: 10px 12px; cursor: pointer; list-style: none; }
+.hr-mail-list summary::-webkit-details-marker { display: none; }
+.hr-mail-list summary b { font-size: 13.5px; font-weight: 650; }
+.hr-mail-list details[open] summary { border-bottom: 1px solid var(--hr-line); }
+.hr-mail-list details > .hr-sub { padding: 8px 12px 0; }
+.hr-mail-meta { display: grid; justify-items: end; gap: 4px; flex: none; color: var(--hr-muted); font-size: 12px; }
+.hr-mail-demo { font-size: 11px; font-weight: 650; padding: 1px 8px; border-radius: 999px; background: var(--hr-fair-soft); color: #7a3e06; white-space: nowrap; }
+.hr-mail-text { margin: 0; padding: 10px 12px 12px; white-space: pre-wrap; font: inherit; font-size: 13px; line-height: 1.6; color: var(--hr-ink-2); max-height: 320px; overflow-y: auto; }

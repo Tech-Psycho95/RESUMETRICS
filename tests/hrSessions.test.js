@@ -34,6 +34,8 @@ app.use('/api/hr', createHrRouter({
   limitStore: name => createFirestoreRateLimitStore({ prefix: name, getDb: () => limitsDb, now: () => clock }),
   limits: { login: { windowMs: 60_000, limit: 1000 }, loginPerEmail: { windowMs: 60_000, limit: 4 }, register: { windowMs: 60_000, limit: 1000 }, demo: { windowMs: 60 * 60_000, limit: 3 } },
   demo: { enabled: true, fixture, profile: DEMO_PROFILE },
+  // A live mailer that must never be used by a demo workspace.
+  mailer: { async send() { throw new Error('a demo workspace reached the live mailer') } },
   now: () => clock
 }))
 const server = await new Promise(resolve => { const listening = app.listen(0, '127.0.0.1', () => resolve(listening)) })
@@ -90,6 +92,15 @@ try {
   const opened = await call('GET', `/openings/${openingB}`, { token: visitorB.body.token })
   assert.equal(opened.body.candidates.length, fixture.candidates.length)
   assert.ok(opened.body.candidates.every(candidate => Number.isFinite(candidate.score)))
+  // One sample starts shortlisted, so the Shortlisted page isn't empty the first time; its links are made-up addresses.
+  const demoShortlist = (await call('GET', '/shortlist', { token: visitorB.body.token })).body.candidates
+  assert.deepEqual(demoShortlist.map(row => row.name), fixture.candidates.filter(item => item.status === 'shortlisted').map(item => item.resumeData.fullName))
+  assert.ok(demoShortlist.length >= 1 && demoShortlist.every(row => row.email && row.decidedAt))
+  assert.ok(demoShortlist.flatMap(row => row.links).every(link => new URL(link.url).hostname.endsWith('example.com')))
+  // A demo's emails are only recorded, whatever mailer the server has.
+  const demoMail = await call('POST', `/openings/${openingB}/candidates/${demoShortlist[0].id}/messages`, { token: visitorB.body.token, body: { purpose: 'shortlisted', details: { role: 'Frontend Developer', company: 'Refile Demo', senderName: 'Demo HR', nextSteps: 'We will call you to arrange an interview.' }, subject: 'You are shortlisted', body: 'Dear Ananya, you have been shortlisted for the next round.' } })
+  assert.equal(demoMail.status, 201)
+  assert.deepEqual(demoMail.body.message.delivery, { mode: 'demo', status: 'recorded', provider: null, providerId: null })
   // A demo can't take a password or register as the demo address.
   assert.equal((await call('PUT', '/account/password', { token: visitorA.body.token, body: { currentPassword: 'x', newPassword: 'new-pass-22', confirmPassword: 'new-pass-22' } })).status, 400)
   assert.equal((await call('POST', '/auth/register', { body: signup({ email: DEMO_EMAIL }) })).status, 409)

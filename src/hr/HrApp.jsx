@@ -9,11 +9,13 @@ import HrOpenings from './HrOpenings.jsx'
 import HrOpeningForm from './HrOpeningForm.jsx'
 import HrOpening from './HrOpening.jsx'
 import HrPlan from './HrPlan.jsx'
+import HrShortlist from './HrShortlist.jsx'
 import HrRegister from './HrRegister.jsx'
 import HrProfile from './HrProfile.jsx'
 import './hr.css'
 
-const HrSessionContext = createContext(null)
+// Exported for the browser check pages (tests/hr-shortlist.jsx), which supply a made-up account.
+export const HrSessionContext = createContext(null)
 export const useHrSession = () => useContext(HrSessionContext)
 
 /** Only an HR session opens the portal; anything else goes to the HR sign-in page. */
@@ -69,6 +71,7 @@ export default function HrApp() {
           <Route path="openings/new" element={<HrOpeningForm />} />
           <Route path="openings/:openingId" element={<HrOpening />} />
           <Route path="openings/:openingId/edit" element={<HrOpeningForm />} />
+          <Route path="shortlisted" element={<HrShortlist />} />
           <Route path="plan" element={<HrPlan />} />
           <Route path="profile" element={<HrProfile />} />
         </Route>
