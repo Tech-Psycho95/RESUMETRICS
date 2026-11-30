@@ -140,3 +140,44 @@
 [data-resolved-theme="dark"] .settings-plan-text b { color: #edf1ff; }
 [data-resolved-theme="dark"] .settings-plan-text small { color: #a8b3cb; }
 [data-resolved-theme="dark"] .user-menu-label small.user-plan.is-pro { color: #c9c1ff; }
+
+/* "What you get from NIMBUS" (src/plan/NimbusPlanVisual.jsx). Series colours: the dataviz reference palette's first
+   three categorical slots, validated on this card's light (#fff) and dark (#172033) surfaces. */
+.plan-nimbus { --series-1: #2a78d6; --series-2: #eb6834; --series-3: #1baf7a; --plan-track: #eef0f5; margin-top: 56px; padding: 26px; border: 1px solid var(--plan-line); border-radius: 24px; background: var(--plan-card); }
+.plan-nimbus h2 { margin: 0 0 6px; font-size: 21px; font-weight: 650; letter-spacing: -.02em; }
+.plan-nimbus-intro { max-width: 760px; margin: 0 0 22px; color: var(--plan-muted); font-size: 14px; line-height: 1.6; }
+.plan-nimbus-grid { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 18px; }
+.plan-viz { display: grid; align-content: start; gap: 14px; margin: 0; padding: 18px; border: 1px solid var(--plan-line); border-radius: 16px; background: var(--plan-soft); }
+.plan-viz figcaption { display: grid; gap: 3px; }
+.plan-viz figcaption b { font-size: 14.5px; font-weight: 650; }
+.plan-viz figcaption span, .plan-viz-note { color: var(--plan-muted); font-size: 12.5px; line-height: 1.5; }
+.plan-viz-note { margin: 0; }
+.plan-viz-rows { display: grid; gap: 12px; }
+.plan-viz-row, .plan-viz-usage li { display: grid; grid-template-columns: 44px minmax(0, 1fr) auto; align-items: center; gap: 10px; }
+.plan-viz-label { color: var(--plan-ink); font-size: 13px; font-weight: 600; }
+.plan-viz-value { min-width: 46px; color: var(--plan-ink); font-size: 14px; font-weight: 650; font-variant-numeric: tabular-nums; text-align: right; }
+.plan-viz-value small { color: var(--plan-muted); font-size: 11.5px; font-weight: 500; }
+/* Bars grow from the left baseline with a 4px rounded data end; stacked segments keep a 2px surface gap. */
+.plan-viz-track { position: relative; display: flex; gap: 2px; height: 14px; border-radius: 0 4px 4px 0; background: var(--plan-track); }
+.plan-viz-track.is-thin { height: 8px; }
+.plan-viz-bar, .plan-viz-segment { position: relative; display: block; height: 100%; min-width: 3px; border-radius: 0 4px 4px 0; outline: none; }
+.plan-viz-segment { border-radius: 0; }
+.plan-viz-segment:last-child { border-radius: 0 4px 4px 0; }
+.is-series-1 { background: var(--series-1); }
+.is-series-2 { background: var(--series-2); }
+.is-series-3 { background: var(--series-3); }
+.plan-viz-bar.is-full { background: #b45309; }
+.plan-viz-legend { display: flex; flex-wrap: wrap; gap: 6px 14px; margin: 0; padding: 0; list-style: none; color: var(--plan-ink); font-size: 12.5px; }
+.plan-viz-legend li { display: inline-flex; align-items: center; gap: 6px; }
+.plan-viz-legend b { font-variant-numeric: tabular-nums; }
+.plan-viz-swatch { width: 10px; height: 10px; border-radius: 3px; }
+.plan-viz-usage { display: grid; gap: 10px; margin: 0; padding: 0; list-style: none; }
+.plan-viz-usage li { grid-template-columns: minmax(0, 1.1fr) minmax(0, 1fr) auto; }
+.plan-viz-usage-name { overflow: hidden; color: var(--plan-ink); font-size: 13px; text-overflow: ellipsis; white-space: nowrap; }
+/* Hover and focus tooltips on every mark. */
+.plan-viz [data-tip]:hover::after, .plan-viz [data-tip]:focus-visible::after { content: attr(data-tip); position: absolute; z-index: 5; bottom: calc(100% + 8px); left: 50%; padding: 5px 9px; border-radius: 7px; color: #fff; background: #13203a; font-size: 12px; font-weight: 500; white-space: nowrap; transform: translateX(-50%); pointer-events: none; }
+.plan-viz [data-tip]:focus-visible { box-shadow: 0 0 0 3px rgba(var(--accent-rgb), .35); }
+@media (max-width: 900px) { .plan-nimbus-grid { grid-template-columns: 1fr; } }
+[data-resolved-theme="dark"] .plan-nimbus { --series-1: #3987e5; --series-2: #d95926; --series-3: #199e70; --plan-track: #24304a; }
+[data-resolved-theme="dark"] .plan-viz [data-tip]:hover::after, [data-resolved-theme="dark"] .plan-viz [data-tip]:focus-visible::after { color: #13203a; background: #edf1ff; }
+[data-resolved-theme="dark"] .plan-viz-bar.is-full { background: #d97706; }

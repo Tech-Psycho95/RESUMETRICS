@@ -5,6 +5,7 @@ import { findFont } from '../../editor/fontRegistry.js'
 import { accentColours, contrastVerdict, textColours } from '../../editor/colourCatalogue.js'
 import FontPicker from './FontPicker.jsx'
 import { DENSITIES, LAYOUT_MAX, LAYOUT_MIN, mergeLayout, normalizeLayout } from '../../../shared/resumeLayout.js'
+import { knownLinkName, linkDisplayLabel, linkNameKey } from '../../templates/templateDataAdapter.js'
 
 const PHOTO_ID = 'resume.header.photo'
 const FALLBACK_WEIGHTS = [400, 500, 600, 700]
@@ -120,6 +121,46 @@ function EditText({ elementId, value, onCommit }) {
   return <textarea className="fp-textarea" value={draft} rows={Math.min(5, Math.max(2, Math.ceil(draft.length / 36)))} onChange={event => change(event.target.value)} onBlur={() => { window.clearTimeout(timerRef.current); if (draft !== value) onCommit(draft) }} aria-label="Text" />
 }
 
+/** One line of text (a link's name or address). `live` commits after a pause while typing; otherwise on Enter or leaving. */
+function LineText({ resetKey, value, label, placeholder, live = false, autoFocus = false, onCommit }) {
+  const [draft, setDraft] = useState(value)
+  const timerRef = useRef(0)
+  useEffect(() => { setDraft(value) }, [resetKey]) // eslint-disable-line react-hooks/exhaustive-deps
+  useEffect(() => () => window.clearTimeout(timerRef.current), [])
+  const commit = next => { window.clearTimeout(timerRef.current); if (next.trim() !== value) onCommit(next.trim()) }
+  const change = next => {
+    setDraft(next)
+    window.clearTimeout(timerRef.current)
+    if (live) timerRef.current = window.setTimeout(() => commit(next), 450)
+  }
+  return <input className="fp-input" type="text" spellCheck={false} value={draft} placeholder={placeholder} aria-label={label} autoFocus={autoFocus}
+    onChange={event => change(event.target.value)} onBlur={event => commit(event.target.value)}
+    onKeyDown={event => { if (event.key === 'Enter') { event.preventDefault(); event.currentTarget.blur() } }} />
+}
+
+/**
+ * The selected link, if any: a header link (links.N, name in its label) or a project link (projects.I.links.J, a bare
+ * address whose name lives in presentation.linkNames). Null for anything else.
+ */
+function selectedLink(path, resumeData, linkNames) {
+  const header = String(path ?? '').match(/^links\.(\d+)\.(label|url)$/)
+  if (header) {
+    const link = resumeData?.links?.[Number(header[1])]
+    if (!link || typeof link !== 'object') return null
+    const address = String(link.url ?? '')
+    const label = String(link.label ?? '')
+    // A label that is really an address ("linkedin.com/in/…") is not a name: the chip shows the site's name instead.
+    return { key: `links.${header[1]}`, address, name: label.trim() && linkDisplayLabel(address, label) === label.trim() ? label : '', fallback: linkDisplayLabel(address), known: Boolean(knownLinkName(address)), namePath: `links.${header[1]}.label`, addressPath: `links.${header[1]}.url` }
+  }
+  const project = String(path ?? '').match(/^projects\.(\d+)\.links\.(\d+)$/)
+  if (project) {
+    const address = String(resumeData?.projects?.[Number(project[1])]?.links?.[Number(project[2])] ?? '')
+    if (!address) return null
+    return { key: path, address, name: String(linkNames?.[linkNameKey(address)] ?? ''), fallback: linkDisplayLabel(address), known: Boolean(knownLinkName(address)), namePath: null, addressPath: path }
+  }
+  return null
+}
+
 /**
  * Right container. Nothing selected → whole resume (font, size, colours, spacing).
  * A text element selected → that element (or the highlighted words for B/I/U/S). Photo selected → photo.
@@ -136,7 +177,9 @@ export default function FormatPanel({
   // The cover letter reuses this panel: its own page selector, wording, extra whole-document sections and per-element panels.
   documentSelector = '.resume-page-document', scopeLabel = 'Whole resume', documentNoun = 'resume', wholeExtras = null, elementPanels = null,
   // Add or remove the selected part (StructurePanel); shown first, for the selection and for the whole resume.
-  structureSlot = null
+  structureSlot = null,
+  // Names the person gave project links (presentation.linkNames) and how to change one: onLinkName(address, name).
+  linkNames = {}, onLinkName = null
 }) {
   const elementId = selection?.id ?? null
   const isPhoto = elementId === PHOTO_ID
@@ -146,6 +189,14 @@ export default function FormatPanel({
   const resumeOverride = overrides.resume ?? {}
   const description = elementId ? describeResumeElement(elementId) : null
   const editablePath = elementId && !isPhoto && selection?.path && !elementId.startsWith('section.') ? selection.path : null
+  const link = editablePath ? selectedLink(editablePath, resumeData, linkNames) : null
+  // A project link's name follows its address: changing the address moves the name with it.
+  const setLinkName = name => link.namePath ? onEditText(link.namePath, name) : onLinkName?.(link.address, name)
+  const setLinkAddress = address => {
+    if (!address) return
+    onEditText(link.addressPath, address)
+    if (!link.namePath && link.name && onLinkName) { onLinkName(address, link.name); onLinkName(link.address, '') }
+  }
 
   const setStyle = changes => onStyle(elementId, changes)
   const effective = key => override[key] ?? computed?.[key]
@@ -180,7 +231,7 @@ export default function FormatPanel({
     <header className="fp-head">
       <h2>Format</h2>
       <div className="fp-scope">
-        <b>{elementId ? description.label : scopeLabel}</b>
+        <b>{link ? `Link · ${link.name || link.fallback}` : elementId ? description.label : scopeLabel}</b>
         {elementId && <button type="button" className="btn btn-ghost btn-icon btn-sm" onClick={onClearSelection} aria-label={`Back to ${scopeLabel.toLowerCase()}`} title={`Back to ${scopeLabel.toLowerCase()}`}>×</button>}
       </div>
     </header>
@@ -209,7 +260,15 @@ export default function FormatPanel({
     </section>}
 
     {elementId && !isPhoto && !customPanel && <>
-      {editablePath && <section className="fp-group"><h3>Text</h3><EditText elementId={elementId} value={String(readPath(resumeData, editablePath))} onCommit={value => onEditText(editablePath, value)} /></section>}
+      {link && <section className="fp-group">
+        <h3>Link</h3>
+        {/* A site the address does not name (a personal page, an unknown site): ask for a name, cursor ready. */}
+        {!link.known && !link.name && (link.namePath || onLinkName) && <p className="fp-notice fp-link-unnamed" role="status">Couldn’t tell what this site is. Give it a name, or it shows as “{link.fallback}”.</p>}
+        {(link.namePath || onLinkName) && <Field label="Link name" wide><LineText key={link.key} resetKey={`${link.key}|name`} value={link.name} label="Link name" placeholder={link.known ? link.fallback : 'e.g. Portfolio, Blog, Showreel'} live autoFocus={!link.known && !link.name} onCommit={setLinkName} /></Field>}
+        <Field label="Address" wide><LineText resetKey={`${link.key}|address`} value={link.address} label="Link address" placeholder="example.com/you" onCommit={setLinkAddress} /></Field>
+        <p className="fp-hint">{link.known ? `Empty name shows “${link.fallback}”. ` : ''}Ctrl+click the link on the page to open it.</p>
+      </section>}
+      {editablePath && !link && <section className="fp-group"><h3>Text</h3><EditText elementId={elementId} value={String(readPath(resumeData, editablePath))} onCommit={value => onEditText(editablePath, value)} /></section>}
       <section className="fp-group">
         <h3>Style</h3>
         <div className="fp-toolbar" role="group" aria-label={rangeMode ? 'Style for the highlighted words' : 'Text style'} title={rangeMode ? 'Applies to the highlighted words' : 'Tip: highlight words on the resume to style only those'}>

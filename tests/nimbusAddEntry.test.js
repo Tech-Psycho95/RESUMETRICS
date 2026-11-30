@@ -4,6 +4,10 @@ import { validateNimbusTurn } from '../shared/nimbusPlan.js'
 import { applyResumeOperations, tidyTechStack } from '../shared/nimbusResumeOps.js'
 import { sourceTextOf } from '../shared/factGuard.js'
 import { applyNimbusOperations } from '../src/nimbus/applyNimbusOperations.js'
+import { findFeature, featureInstruction } from '../shared/nimbusFeatures.js'
+import { checkFeatureTurn } from '../server/nimbus/nimbusEngine.js'
+
+const featureById = id => findFeature('resume', id)
 
 const resumeData = {
   fullName: 'Asha Rao', headline: '', email: 'a@b.co', phone: '', location: '', summary: 'Student who builds web apps.', links: [],
@@ -90,5 +94,34 @@ assert.deepEqual(withSkills.steps.map(step => step.title), ['Add WEST', 'Add ski
 assert.deepEqual(withSkills.steps[1].operations.map(op => op.values), [['TanStack Start'], ['Cloudflare Workers', 'Supabase']])
 // Without a new project, an explicit request still adds what it names.
 assert.deepEqual(validateNimbusTurn(edit([{ type: 'append_skills', category: 'tools', values: ['ESLint'] }]), context('add ESLint to my skills')).steps[0].operations[0].values, ['ESLint'])
+
+// "Add a project" for a project already on the resume rewrites it in place instead of dead-ending (adding it twice is
+// refused, so the task must allow the edits that change it).
+const onResume = { ...resumeData, projects: [{ ...west, techStack: ['React'], bullets: ['Old bullet.'], links: [] }] }
+const pastedAgain = `${pasted}\nLinks: github.com/asha/west`
+const againContext = { ...context(pastedAgain), resumeData: onResume, sourceText: sourceTextOf(onResume, pastedAgain) }
+throwsMatching(() => validateNimbusTurn(edit([{ type: 'add_item', section: 'projects', value: west }]), againContext), /already projects\[0\]/)
+const projectAdd = featureById('project-add')
+const rewrite = checkFeatureTurn(validateNimbusTurn({ mode: 'edit', message: 'Updated WEST', steps: [
+  { title: 'Rewrite WEST', operations: [
+    { type: 'set_item_field', section: 'projects', itemIndex: 0, field: 'description', value: west.description },
+    { type: 'set_item_list', section: 'projects', itemIndex: 0, field: 'techStack', values: west.techStack, expect: west.name },
+    { type: 'set_item_list', section: 'projects', itemIndex: 0, field: 'links', values: west.links, expect: west.name },
+    { type: 'replace_bullets', section: 'projects', itemIndex: 0, values: west.bullets }
+  ] },
+  { title: 'Add skills', operations: [{ type: 'append_skills', category: 'tools', values: ['Supabase', 'Prettier'] }] }
+] }, againContext), projectAdd, onResume)
+// Skills still come only from the project's tech stack (Prettier is dropped).
+assert.deepEqual(rewrite.steps[1].operations[0].values, ['Supabase'])
+const rewritten = applyNimbusOperations({ resumeData: onResume, presentation: {} }, rewrite.steps.flatMap(step => step.operations)).resumeData.projects
+assert.equal(rewritten.length, 1, 'still one WEST entry')
+assert.deepEqual(rewritten[0].bullets, west.bullets)
+assert.match(featureInstruction(projectAdd, { details: 'WEST', links: '' }, {}), /rewrite that entry in place/)
+// The same role at another company is a new entry; at the same company it is the one already there.
+const intern = { ...resumeData, experience: [{ role: 'Intern', company: 'Polaris Labs', location: '', startDate: '', endDate: '', bullets: [] }] }
+const internContext = instruction => ({ ...context(instruction), resumeData: intern, sourceText: sourceTextOf(intern, instruction) })
+assert.equal(validateNimbusTurn(edit([{ type: 'add_item', section: 'experience', value: { role: 'Intern', company: 'Campus Radio' } }]), internContext('Intern at Campus Radio')).steps[0].operations[0].atIndex, 1)
+throwsMatching(() => validateNimbusTurn(edit([{ type: 'add_item', section: 'experience', value: { role: 'Intern', company: 'Polaris Labs' } }]), internContext('Intern at Polaris Labs')), /already experience\[0\]/)
+assert.ok(featureById('experience-add').ops.includes('replace_bullets'))
 
 console.log('nimbusAddEntry: all checks passed')

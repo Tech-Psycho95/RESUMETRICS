@@ -1,4 +1,5 @@
 import { useState } from 'react'
+import { knownLinkName } from '../../templates/templateDataAdapter.js'
 
 /**
  * Top of the format panel: remove the selected element (or its whole entry or section) and add the parts it is
@@ -8,18 +9,21 @@ export default function StructurePanel({ structure, addable = [], notice, onActi
   const [confirming, setConfirming] = useState(null)
   const [linkOpen, setLinkOpen] = useState(false)
   const [link, setLink] = useState('')
+  const [linkName, setLinkName] = useState('')
+  // A site the address names itself (LinkedIn, Behance…) needs no name; anything else gets a name box.
+  const askName = /\.[a-z]{2,}/i.test(link) && !knownLinkName(link.trim())
+  const closeLink = () => { setLinkOpen(false); setLink(''); setLinkName('') }
   const additions = structure?.additions ?? []
   const removals = structure?.removals ?? []
   const showAddable = !structure && addable.length > 0
   if (!notice && !structure && !showAddable) return null
 
-  const run = action => { setConfirming(null); setLinkOpen(false); onAction(action) }
+  const run = action => { setConfirming(null); closeLink(); onAction(action) }
   const submitLink = event => {
     event.preventDefault()
     if (!link.trim()) return
-    onAddLink(structure.linkTarget, link.trim())
-    setLink('')
-    setLinkOpen(false)
+    onAddLink(structure.linkTarget, link.trim(), askName ? linkName.trim() : '')
+    closeLink()
   }
 
   return <section className="fp-group fp-structure" aria-label="Add or remove">
@@ -34,9 +38,10 @@ export default function StructurePanel({ structure, addable = [], notice, onActi
           {structure.linkTarget && !linkOpen && <button type="button" className="fp-chip" onClick={() => setLinkOpen(true)}><span aria-hidden="true">+</span>Link</button>}
         </div>
         {linkOpen && <form className="fp-link-form" onSubmit={submitLink}>
-          <input className="fp-input" type="text" inputMode="url" autoComplete="url" spellCheck={false} value={link} onChange={event => setLink(event.target.value)} placeholder="github.com/you/project" aria-label="Link address" autoFocus />
+          <input className="fp-input" type="text" inputMode="url" autoComplete="url" spellCheck={false} value={link} onChange={event => setLink(event.target.value)} placeholder="Link address" aria-label="Link address" autoFocus />
+          {askName && <input className="fp-input" type="text" spellCheck={false} maxLength={60} value={linkName} onChange={event => setLinkName(event.target.value)} placeholder="Name (e.g. Live demo, Case study)" aria-label="Link name" title="We couldn’t tell what this site is, so give the link a name. Left empty, it shows the address." />}
           <button type="submit" className="btn btn-primary btn-sm" disabled={!link.trim()}>Add</button>
-          <button type="button" className="btn btn-ghost btn-sm" onClick={() => { setLinkOpen(false); setLink('') }}>Cancel</button>
+          <button type="button" className="btn btn-ghost btn-sm" onClick={closeLink}>Cancel</button>
         </form>}
       </div>}
       {removals.length > 0 && <div className="fp-remove-list">

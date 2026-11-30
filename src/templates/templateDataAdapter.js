@@ -1,3 +1,5 @@
+import { siteNameFor } from './linkSites.js'
+
 const asArray = value => Array.isArray(value) ? value : []
 
 const clean = value => String(value ?? '').trim()
@@ -10,27 +12,39 @@ const linkHref = value => {
   return `https://${url}`
 }
 
-// Links are shown by where they lead ("LinkedIn", "GitHub"), not as raw addresses.
-const linkSites = [
-  ['linkedin.', 'LinkedIn'], ['github.', 'GitHub'], ['gitlab.', 'GitLab'], ['bitbucket.', 'Bitbucket'], ['leetcode.', 'LeetCode'],
-  ['hackerrank.', 'HackerRank'], ['codechef.', 'CodeChef'], ['codeforces.', 'Codeforces'], ['geeksforgeeks.', 'GeeksforGeeks'],
-  ['kaggle.', 'Kaggle'], ['stackoverflow.', 'Stack Overflow'], ['medium.', 'Medium'], ['dev.to', 'DEV'], ['hashnode.', 'Hashnode'],
-  ['behance.', 'Behance'], ['dribbble.', 'Dribbble'], ['figma.', 'Figma'], ['youtube.', 'YouTube'], ['youtu.be', 'YouTube'],
-  ['twitter.', 'X (Twitter)'], ['x.com', 'X (Twitter)'], ['instagram.', 'Instagram'], ['scholar.google.', 'Google Scholar'],
-  ['orcid.', 'ORCID'], ['researchgate.', 'ResearchGate'], ['credly.', 'Credly']
-]
-const hostingSuffixes = ['github.io', 'vercel.app', 'netlify.app', 'pages.dev', 'web.app', 'firebaseapp.com', 'onrender.com', 'herokuapp.com']
 const looksLikeAddress = value => /^(https?:\/\/|www\.)|^[a-z0-9-]+(\.[a-z0-9-]+)+(\/|$)/i.test(clean(value))
 const hostOf = value => clean(value).replace(/^[a-z]+:\/\//i, '').replace(/^www\./i, '').split(/[/?#]/)[0].toLowerCase()
 
-// A label the person typed always wins; otherwise the destination's name, then its domain.
+/** The name of the site a link leads to ("Behance"), or '' when the address does not say (src/templates/linkSites.js). */
+export const knownLinkName = url => siteNameFor(hostOf(url))
+
+// Links are shown by where they lead ("LinkedIn", "GitHub"), not as raw addresses. A label the person typed always
+// wins; otherwise the site's name, then its domain (and the editor asks the person to name it).
 export function linkDisplayLabel(url, label = '') {
   if (clean(label) && !looksLikeAddress(label)) return clean(label)
-  const host = hostOf(url)
-  const isPersonalSite = hostingSuffixes.some(suffix => host === suffix || host.endsWith(`.${suffix}`))
-  const site = isPersonalSite ? '' : linkSites.find(([pattern]) => host.includes(pattern))?.[1]
-  return site || host || clean(url)
+  return knownLinkName(url) || hostOf(url) || clean(url)
 }
+
+/**
+ * Key for a project link's own name (presentation.linkNames): the address without scheme, www or trailing slash,
+ * lower case. Keyed by address, so a name stays with its link when links are added, removed or reordered.
+ */
+export const linkNameKey = url => clean(url).toLowerCase().replace(/^[a-z]+:\/\//, '').replace(/^www\./, '').replace(/\/+$/, '')
+
+export const MAX_LINK_NAME = 60
+/** presentation.linkNames with one project link named (an empty name removes it, so the link shows its site name). */
+export function withLinkName(linkNames, address, name) {
+  const key = linkNameKey(address)
+  const next = { ...(linkNames ?? {}) }
+  if (!key) return next
+  const clean = String(name ?? '').replace(/\s+/g, ' ').trim().slice(0, MAX_LINK_NAME)
+  if (clean) next[key] = clean
+  else delete next[key]
+  return next
+}
+
+/** A project link's name: the one the person gave it, else where it leads. */
+export const projectLinkName = (url, linkNames = {}) => clean(linkNames?.[linkNameKey(url)]) || linkDisplayLabel(url)
 
 /**
  * Presentation-only adapter between Resumetrics' normalized resume data and a

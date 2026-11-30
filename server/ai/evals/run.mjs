@@ -1,5 +1,5 @@
 // AI evaluation harness. Usage:
-//   npm run ai:eval -- --task nimbus|letter|jd-parse|jd-fixes|all [--model openai/gpt-oss-120b]
+//   npm run ai:eval -- --task nimbus|letter|jd-parse|jd-fixes|features|all [--model openai/gpt-oss-120b] [--feature summary-write]
 // Writes a Markdown report to .planning/evals/. Uses the API key in server/.env.local; data is synthetic.
 import { mkdir, writeFile } from 'node:fs/promises'
 import path from 'node:path'
@@ -20,8 +20,10 @@ const { countWords } = await import('../../../shared/letterModel.js')
 const { parseJobDescription, suggestFixes } = await import('../../jd/jdEngine.js')
 const { extractJdKeywords, scoreKeywords } = await import('../../../shared/jdKeywords.js')
 const { findInventedFacts, sourceTextOf } = await import('../../../shared/factGuard.js')
-const { resume, elements, style, jobs, letters } = await import('./fixtures.js')
-const { nimbusCases, letterCases, jdParseCases, jdFixCases } = await import('./cases.js')
+const { resume, elements, style, jobs, letters, templates } = await import('./fixtures.js')
+const { nimbusCases, letterCases, jdParseCases, jdFixCases, featureCases } = await import('./cases.js')
+const { checkAnswers, featureInstruction, findFeature } = await import('../../../shared/nimbusFeatures.js')
+const { SOFT_SKILLS } = await import('../../../shared/letterPlan.js')
 
 const asList = value => Array.isArray(value) ? value : value == null ? [] : [value]
 const numbersIn = text => (String(text).match(/\d[\d,.]*%?/g) ?? []).map(value => value.replace(/[,%.]+$/, ''))
@@ -154,7 +156,61 @@ async function evalJdFixes() {
   return rows
 }
 
-const suites = { nimbus: evalNimbus, letter: evalLetter, 'jd-parse': evalJdParse, 'jd-fixes': evalJdFixes }
+// NIMBUS menu features: each AI feature with realistic answers, through the same answer checks the route uses.
+async function evalFeatures() {
+  const rows = []
+  const only = option('feature')
+  // --from <feature> resumes a run part-way (e.g. after a provider's per-minute limit).
+  const from = option('from')
+  const start = from ? Math.max(0, featureCases.findIndex(item => item.feature === from)) : 0
+  for (const testCase of featureCases.slice(start).filter(item => !only || item.feature === only)) {
+    const document = testCase.document ?? 'resume'
+    const feature = findFeature(document, testCase.feature)
+    const jobText = testCase.job ? jobs[testCase.job] : null
+    const letter = testCase.letter ? letters[testCase.letter] : null
+    const context = document === 'letter'
+      ? { document, resumeData: resume, letter, job: jobText ? { text: jobText, title: '', company: '' } : null, elements: [], selection: null, conversation: [] }
+      : { resumeData: resume, elements, style: { ...style, pages: testCase.pages ?? 1 }, elementOverrides: {}, selection: null, conversation: [], templates, templateId: 'receive',
+        job: jobText ? { title: jobText.split('\n')[0], mustHave: [], missingKeywords: [] } : null }
+    const failures = []
+    let run = { attempts: [], ms: 0 }
+    let turn = null
+    try {
+      const { answers, labels } = checkAnswers(feature, testCase.answers, { resumeData: resume, letter, job: context.job, selection: null })
+      const plan = { feature, answers, labels, followUp: '' }
+      // The provider's per-minute budget is not the feature's fault: wait as long as it says, then try again.
+      for (let tries = 0; tries < 4; tries += 1) {
+        run = await timed(onAttempt => document === 'letter' ? planLetterTurn({ context, run: plan, onAttempt }) : planNimbusTurn({ context, plan: 'pro', run: plan, onAttempt }))
+        turn = run.value
+        const wait = turn?.failed && String(turn.message).match(/busy right now\. Try again in (\d+)/)?.[1]
+        if (!wait) break
+        await new Promise(resolve => setTimeout(resolve, (Number(wait) + 2) * 1000))
+      }
+    } catch (error) { failures.push(`answers: ${error.message}`) }
+    if (!failures.length) {
+      if (!turn) failures.push(`error: ${run.error}`)
+      else {
+        const produced = !turn.failed && ['edit', 'suggest', 'options'].includes(turn.mode)
+        if (turn.failed) failures.push(`fell back: ${turn.message}`)
+        else if (!produced && turn.mode !== 'question' && !(testCase.allowNothing && turn.mode === 'conversation')) failures.push(`mode ${turn.mode}`)
+        const ops = [...(turn.steps ?? []).flatMap(step => step.operations), ...(turn.items ?? []).flatMap(item => item.operations ?? [])]
+        if (Array.isArray(feature.ops) && ops.some(op => !feature.ops.includes(op.type))) failures.push('operation outside the feature')
+        const written = ops.flatMap(op => [op.value, op.text, ...(op.values ?? [])]).filter(value => typeof value === 'string')
+        const source = sourceTextOf(resume, featureInstruction(feature, testCase.answers, {}), jobText ?? '', JSON.stringify(letter ?? {}))
+        // Letters follow the letter validator's rule: soft-skill words ("teamwork") are prose there, not claims.
+        const invented = written.flatMap(text => findInventedFacts(text, source)).filter(fact => document !== 'letter' || !(fact.kind === 'skill' && SOFT_SKILLS.has(String(fact.value).toLowerCase())))
+        if (invented.length) failures.push(`invented ${invented.map(item => item.value).join(',')}`)
+        if (turn.repaired) failures.push('(repaired)')
+      }
+    }
+    const pass = failures.every(item => item === '(repaired)')
+    rows.push({ id: `${document === 'letter' ? 'letter:' : ''}${testCase.feature}`, pass, firstTry: run.attempts[0]?.ok === true, ms: run.ms, notes: failures.join('; ') || `${turn?.mode}${turn?.items ? ` · ${turn.items.length} items` : ''}` })
+    process.stdout.write(pass ? '.' : 'F')
+  }
+  return rows
+}
+
+const suites = { nimbus: evalNimbus, letter: evalLetter, 'jd-parse': evalJdParse, 'jd-fixes': evalJdFixes, features: evalFeatures }
 const selected = task === 'all' ? Object.keys(suites) : [task]
 const usedModel = model || env.ai.defaultModel
 let report = `# AI eval — ${new Date().toISOString().slice(0, 16).replace('T', ' ')}\n\nModel: \`${usedModel}\`\n`

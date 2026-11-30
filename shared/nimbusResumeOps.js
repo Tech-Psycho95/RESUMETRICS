@@ -145,8 +145,10 @@ export function validateResumeOperation(op, { resumeData = {}, sections = {} } =
       for (const [field, max] of Object.entries(shape.text)) value[field] = raw[field] == null || raw[field] === '' ? '' : cleanText(raw[field], field, max, fail)
       for (const [field, limits] of Object.entries(shape.lists)) value[field] = cleanList(raw[field], field, limits, fail, { links: field === 'links', tech: field === 'techStack' })
       if (!value[shape.title]) fail(`A new ${section} entry needs its ${shape.title}.`)
-      // Adding never stands in for changing: an entry with the same title is edited, not added twice.
-      const same = items(section).findIndex(item => fingerprint(item?.[shape.title]) === fingerprint(value[shape.title]))
+      // Adding never stands in for changing: an entry with the same title is edited, not added twice. A role is the
+      // same only at the same company ("Software Intern" at two firms is two entries).
+      const same = items(section).findIndex(item => fingerprint(item?.[shape.title]) === fingerprint(value[shape.title])
+        && (section !== 'experience' || fingerprint(item?.company) === fingerprint(value.company)))
       if (same >= 0) fail(`"${value[shape.title]}" is already ${section}[${same}]. Change that entry instead of adding it again.`)
       const atIndex = op.atIndex == null ? items(section).length : index(op.atIndex, 'atIndex', fail)
       if (atIndex > items(section).length) fail(`atIndex must be at most ${items(section).length}.`)

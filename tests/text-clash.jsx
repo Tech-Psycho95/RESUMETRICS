@@ -7,6 +7,7 @@ import '../src/styles.css'
 import '../src/layout-overrides.css'
 import '../src/resume-flow.css'
 import { resumeTemplates, resolveResumePresentation, createResumePresentation } from '../src/config/resumeTemplates.js'
+import { applyMove, moveBoxOf, prepareMoveCheck } from '../src/editor/elementMove.js'
 
 const longResume = {
   fullName: 'Vanshdeep Example Malhotra', headline: 'Computer Science Student and Aspiring Machine Learning Engineer',
@@ -27,6 +28,8 @@ const longResume = {
   customSections: [{ title: 'Extra-Curricular Activities', content: 'Participated in the Art and Design Club; organised the college coding marathon for 300 students.' }]
 }
 const sections = { titles: { projects: 'Personal and Academic Projects', certifications: 'Licences and Certifications' } }
+// A project link the person named (presentation.linkNames), so a long custom name is checked too.
+const linkNames = { 'github.com/example/fun': 'Fun Detector source code' }
 
 const lineRects = element => {
   const range = document.createRange()
@@ -71,10 +74,38 @@ export function findTextClashes(root) {
   return [...issues]
 }
 
+/**
+ * Moved elements (src/editor/elementMove.js): the guard that stops a drag must see every element as clear where it
+ * sits, and must flag it when it is moved onto its section's heading line or off the page.
+ */
+export function findMoveGuardGaps(root) {
+  const issues = []
+  const page = root.querySelector('.resume-a4-page')
+  if (!page) return issues
+  const elements = [...page.querySelectorAll('[data-resume-element-id]')].filter(element => !element.querySelector('[data-resume-element-id]') && !element.closest('h2') && element.getClientRects().length)
+  elements.forEach(element => {
+    const box = moveBoxOf(element)
+    const clashes = prepareMoveCheck(box)
+    const at = (x, y) => { applyMove(box, { x, y }, 'check'); return clashes() }
+    // moveStyle scales by --page-scale; this page prints at full size.
+    if (at(0, 0)) issues.push(`moved: ${label(element)} counts as clashing where it already sits`)
+    if (!at(-2000, 0)) issues.push(`moved: ${label(element)} off the page is not caught`)
+    const heading = element.closest('.resume-section')?.querySelector('h2')
+    // Onto the middle of its section heading (above it, or beside it in templates with a heading column).
+    if (heading && heading.getBoundingClientRect().height > 2) {
+      const target = heading.getBoundingClientRect()
+      const from = box.getBoundingClientRect()
+      if (!at(target.left + Math.min(target.width / 2, 20) - from.left, target.top + target.height / 2 - from.top - 4)) issues.push(`moved: ${label(element)} onto its heading is not caught`)
+    }
+    applyMove(box, { x: 0, y: 0 }, 'check')
+  })
+  return issues
+}
+
 function TextClashCheck() {
   const [results, setResults] = useState('Checking…')
   const run = () => {
-    const lines = resumeTemplates.flatMap(template => findTextClashes(document.getElementById(template.id)).map(issue => `${template.id}: ${issue}`))
+    const lines = resumeTemplates.flatMap(template => [...findTextClashes(document.getElementById(template.id)), ...findMoveGuardGaps(document.getElementById(template.id))].map(issue => `${template.id}: ${issue}`))
     setResults(lines.length ? lines.join('\n') : `PASS: ${resumeTemplates.length} templates, no text out of place`)
   }
   useEffect(() => {
@@ -89,7 +120,7 @@ function TextClashCheck() {
     <pre id="results" role="status" style={{ whiteSpace: 'pre-wrap' }}>{results}</pre>
     {resumeTemplates.map(template => {
       const Template = template.component
-      const presentation = { ...resolveResumePresentation(template, createResumePresentation(template.id)), sections }
+      const presentation = { ...resolveResumePresentation(template, createResumePresentation(template.id)), sections, linkNames }
       return <section id={template.id} key={template.id} style={{ width: 826, margin: '24px 0' }}>
         <h2>{template.name}</h2>
         <Template resumeData={longResume} presentation={presentation} editorStyle={{ fontFamily: template.defaultTheme.fontFamily }} pageWidthOverride={794} readOnly />

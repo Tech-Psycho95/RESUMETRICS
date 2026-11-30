@@ -301,12 +301,13 @@ function validateItems(items, context, { min = 1, max = MAX_ITEMS } = {}) {
 }
 
 /**
- * When a turn adds a project, the skills it adds alongside come from that project's tech stack only, and only ones
- * Skills lacks. Pasted descriptions list every library and tool; Skills should not fill up with them. Steps left
- * with nothing to do are dropped. (Changes `steps` in place.)
+ * When a turn adds a project (or rewrites one's tech stack), the skills it adds alongside come from that tech stack
+ * only, and only ones Skills lacks. Pasted descriptions list every library and tool; Skills should not fill up with
+ * them. Steps left with nothing to do are dropped. (Changes `steps` in place.)
  */
 function keepSkillsToNewProjects(steps, resumeData = {}) {
-  const projectTech = steps.flatMap(step => step.operations).filter(op => op.type === 'add_item' && op.section === 'projects').flatMap(op => op.value.techStack ?? [])
+  const projectTech = steps.flatMap(step => step.operations).flatMap(op => op.type === 'add_item' && op.section === 'projects' ? op.value.techStack ?? []
+    : op.type === 'set_item_list' && op.section === 'projects' && op.field === 'techStack' ? op.values : [])
   if (!projectTech.length) return
   const allowed = new Set(projectTech.map(fingerprint))
   const have = new Set(Object.values(resumeData.skills ?? {}).flat().map(fingerprint))

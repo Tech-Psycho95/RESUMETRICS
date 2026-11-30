@@ -140,6 +140,34 @@ export function createJobsRouter({ jobs = jobStore, resumes = resumeStore, searc
     }
   })
 
+  // "Did you apply?": postings opened with an Apply button that the app still asks about (any device, after sign-in).
+  router.get('/apply-checks', async (request, response) => {
+    try {
+      response.set('Cache-Control', 'no-store')
+      return response.json({ ok: true, checks: await jobs.listApplyChecks(request.firebaseUser.uid) })
+    } catch (error) {
+      return fail(response, error, 'Could not load your applications to confirm')
+    }
+  })
+
+  // Body: { job } (the same display fields as a saved job). Resolves { check } (null when already applied for).
+  router.put('/apply-checks/:key', async (request, response) => {
+    try {
+      return response.json({ ok: true, check: await jobs.addApplyCheck(request.firebaseUser.uid, request.params.key, request.body?.job) })
+    } catch (error) {
+      return fail(response, error, 'Could not remember this application')
+    }
+  })
+
+  // Body: { answer: 'applied' | 'no' }. Resolves { job } (the saved job for "applied", else null).
+  router.post('/apply-checks/:key/answer', async (request, response) => {
+    try {
+      return response.json({ ok: true, job: await jobs.answerApplyCheck(request.firebaseUser.uid, request.params.key, request.body?.answer) })
+    } catch (error) {
+      return fail(response, error, 'Could not save your answer')
+    }
+  })
+
   return router
 }
 

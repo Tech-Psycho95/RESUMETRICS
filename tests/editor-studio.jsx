@@ -24,6 +24,8 @@ import '../src/format-panel.css'
 import '../src/ai-assistant.css'
 import NimbusChat from '../src/components/nimbus/NimbusChat.jsx'
 import useNimbusTurns from '../src/nimbus/useNimbusTurns.js'
+import { runLocalFeature } from '../src/nimbus/localFeatures.js'
+import { RESUME_CATEGORIES, RESUME_FEATURES } from '../shared/nimbusFeatures.js'
 import { applyNimbusOperations } from '../src/nimbus/applyNimbusOperations.js'
 import { findFont } from '../src/editor/fontRegistry.js'
 import '../src/nimbus-chat.css'
@@ -31,6 +33,7 @@ import { getResumeTemplate, resolveResumePresentation } from '../src/config/resu
 import { templatePreviewResumeData } from '../src/data/templatePreviewData.js'
 import { ensureResumeElementIds } from '../src/editor/resumeElementRegistry.js'
 import { applyResumeEditingOperations } from '../src/editor/resumeEditingEngine.js'
+import { withLinkName } from '../src/templates/templateDataAdapter.js'
 import { describeResumeElement } from '../src/editor/describeResumeElement.js'
 import { resumeFonts } from '../src/editor/fontRegistry.js'
 import useEditorHistory from '../src/editor/useEditorHistory.js'
@@ -68,8 +71,9 @@ function EditorCheck() {
     snapshot: () => structuredClone(latestRef.current),
     restore: snapshot => { setResumeData(snapshot.resumeData); setPresentation(snapshot.presentation); setFontFamily(snapshot.fontFamily); setBaseSize(snapshot.baseSize); setTextColor(snapshot.textColor) },
     applyOperations: operations => {
-      const result = applyNimbusOperations({ resumeData: latestRef.current.resumeData }, operations, { elementIds: [...new Set(elementNodes().map(node => node.dataset.resumeElementId))], fontFamilyForId: id => findFont(id)?.family ?? id })
+      const result = applyNimbusOperations({ resumeData: latestRef.current.resumeData, presentation: latestRef.current.presentation }, operations, { elementIds: [...new Set(elementNodes().map(node => node.dataset.resumeElementId))], fontFamilyForId: id => findFont(id)?.family ?? id })
       if (result.resumeData !== latestRef.current.resumeData) { latestRef.current = { ...latestRef.current, resumeData: result.resumeData }; setResumeData(result.resumeData) }
+      if (result.presentationChanged) { latestRef.current = { ...latestRef.current, presentation: result.presentation }; setPresentation(result.presentation) }
       if (result.presentationOps.length) apply(result.presentationOps)
       if (result.global.fontFamily) setFontFamily(result.global.fontFamily)
       if (result.global.baseSize) setBaseSize(result.global.baseSize)
@@ -82,10 +86,13 @@ function EditorCheck() {
       elements: [...new Map(elementNodes().map(node => [node.dataset.resumeElementId, { id: node.dataset.resumeElementId, label: describeResumeElement(node.dataset.resumeElementId).label, text: node.textContent.trim().slice(0, 90), path: node.dataset.resumePath }])).values()],
       style: { fontFamily: latestRef.current.fontFamily, templateFontFamily: template.defaultTheme.fontFamily, baseSize: latestRef.current.baseSize, template: template.name, pages: document.querySelectorAll('.studio-canvas .resume-page-frame').length },
       elementOverrides: latestRef.current.presentation.elementOverrides ?? {},
-      selection: selection ? { id: selection.id, label: describeResumeElement(selection.id).label, text: selection.text ?? '' } : null,
-      conversation: turns.filter(turn => turn.text).slice(-10).map(turn => ({ role: turn.role, text: turn.text }))
+      selection: selection ? { id: selection.id, path: selection.path ?? null, label: describeResumeElement(selection.id).label, text: selection.text ?? '' } : null,
+      conversation: []
     }),
-    fitToOnePage: async () => ({ ok: true, changed: false, note: 'Fixture: fitting is tested in the app.' })
+    fitToOnePage: async () => ({ ok: true, changed: false, note: 'Fixture: fitting is tested in the app.' }),
+    runLocal: (feature, answers) => runLocalFeature(feature.id, answers, { resumeData: latestRef.current.resumeData, sections: latestRef.current.presentation.sections ?? {}, selection, style: { baseSize: latestRef.current.baseSize } }),
+    // The fixture has no signed-in account, so AI features stop at "save first".
+    resumeId: async () => { throw new Error('Fixture: AI features need the signed-in app.') }
   }
   const nimbus = useNimbusTurns({ turns, setTurns, adapter, available: true })
   window.__nimbus = nimbus
@@ -125,7 +132,7 @@ function EditorCheck() {
   const resolved = resolveResumePresentation(template, { ...presentation, fontFamily })
   const editorStyle = { ...(baseSize ? { fontSize: `${baseSize}px` } : {}), ...(textColor ? { '--resume-text-color': textColor } : {}) }
 
-  const canvas = readOnly => <div className="studio-canvas"><Template resumeData={resumeData} presentation={resolved} editorStyle={editorStyle} useGlobalTextColor={Boolean(textColor)} readOnly={readOnly} onElementSelect={readOnly ? undefined : setSelection} selectedElementId={readOnly ? null : selection?.id} onManualEdit={({ path, value }) => setResumeData(current => setPath(current, path, value))} /></div>
+  const canvas = readOnly => <div className="studio-canvas"><Template resumeData={resumeData} presentation={resolved} editorStyle={editorStyle} useGlobalTextColor={Boolean(textColor)} readOnly={readOnly} onElementSelect={readOnly ? undefined : setSelection} selectedElementId={readOnly ? null : selection?.id} onManualEdit={({ path, value }) => setResumeData(current => setPath(current, path, value))} onMoveElement={readOnly ? null : (target, changes) => apply([{ type: 'set_style', target, changes }])} /></div>
   // Same before/after comparison MainPage uses to flash what a fix changed.
   const flashChanges = async action => {
     const before = new Map([...document.querySelectorAll('.tw-resume .resume-page-document [data-resume-element-id]')].map(node => [node.dataset.resumeElementId, node.textContent]))
@@ -155,12 +162,15 @@ function EditorCheck() {
     </header>
     <EditorShell
       left={<AiRail
-        nimbus={<NimbusChat turns={turns} busy={nimbus.busy} phase={nimbus.phase} task={nimbus.task} available value={input} onChange={event => setInput(event.target.value)} onSend={text => { setInput(''); nimbus.run(text) }} onStop={nimbus.stop} />}
+        nimbus={<NimbusChat turns={turns} busy={nimbus.busy} phase={nimbus.phase} task={nimbus.task} available actions={nimbus}
+          features={RESUME_FEATURES} categories={RESUME_CATEGORIES} featureContext={{ resumeData, selection, sections: presentation.sections ?? {} }}
+          suggested={['spacing', 'dates', 'punctuation', 'tense', 'skills-dedupe', 'spelling']} />}
         docks={<RailDocks letter={{ included: false, started: false, onOpen: () => {} }} evidence={{ onOpen: () => {}, canOpen: true, connected: false }} />}
       />}
       centre={canvas(false)}
       right={<FormatPanel selection={selection} onClearSelection={() => setSelection(null)} resumeData={resumeData} onEditText={(path, value) => setResumeData(current => setPath(current, path, value))}
         onToggleMark={mark => { const value = selection.path.split('.').reduce((current, key) => current?.[key], resumeData); setResumeData(current => setPath(current, selection.path, toggleMarkInRange(value, selection.range.start, selection.range.end, mark))); setSelection({ ...selection, range: null }) }}
+        linkNames={presentation.linkNames ?? {}} onLinkName={(address, name) => setPresentation(current => ({ ...current, linkNames: withLinkName(current.linkNames, address, name) }))}
         overrides={presentation.elementOverrides ?? {}} onStyle={(target, changes) => apply([{ type: 'set_style', target, changes }])} onClear={target => apply([{ type: 'clear_style', target }])}
         revision={`${selection?.id}|${JSON.stringify(presentation)}|${fontFamily}|${baseSize}|${textColor}`} fonts={resumeFonts}
         fontFamily={fontFamily} templateFontFamily={template.defaultTheme.fontFamily} onFontFamily={setFontFamily}

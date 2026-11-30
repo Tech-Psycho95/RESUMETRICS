@@ -9,7 +9,11 @@ import LetterDetails from './LetterDetails.jsx'
 import LetterGuide from './LetterGuide.jsx'
 import SignatureControls from './SignatureControls.jsx'
 import { importSignature, renderSignature } from './signature.js'
-import useNimbusTurns from '../nimbus/useNimbusTurns.js'
+import useNimbusTurns, { settleLayout } from '../nimbus/useNimbusTurns.js'
+import { stableKey } from '../nimbus/nimbusItems.js'
+import { runLocalLetterFeature, letterSuggestions } from './localLetterFeatures.js'
+import { LETTER_CATEGORIES, LETTER_FEATURES } from '../../shared/nimbusFeatures.js'
+import { MIN_READABLE_BASE_SIZE } from '../../shared/nimbusPlan.js'
 import { greetingFor } from '../nimbus/greeting.js'
 import useEditorHistory from '../editor/useEditorHistory.js'
 import { applyResumeEditingOperations } from '../editor/resumeEditingEngine.js'
@@ -22,15 +26,8 @@ import { lintLetter } from '../../shared/letterLint.js'
 import { PAPER_OPTIONS, applyLetterEdit, applyLetterOperations, createLetter, letterReadModel, letterToText, roleOf } from '../../shared/letterModel.js'
 import '../cover-letter.css'
 
-export const LETTER_PLACEHOLDERS = [
-  'Write my cover letter…',
-  'Make the opening more specific…',
-  'Shorten this to about 300 words…',
-  'Add a paragraph about why I want this company…',
-  'Make the tone more confident…',
-  'Strengthen the closing…'
-]
-const SUGGESTIONS = ['Write my cover letter', 'Make it shorter', 'Make it more confident']
+// Letter checks (shared/letterLint.js) that a NIMBUS letter feature takes care of.
+const CHECK_FEATURES = { opening: 'letter-opening', why: 'letter-why', action: 'letter-closing', person: 'letter-address', company: 'letter-address', original: 'letter-repeats', result: 'letter-rewrite', length: 'letter-shorten', role: 'letter-opening' }
 export const initialLetterMessages = [{ id: 'welcome', role: 'assistant', status: 'done', text: 'Hi, I’m NIMBUS. I can write your cover letter from your resume and the job post, or improve any paragraph.' }]
 const HEADER_KEYS = ['fullName', 'headline', 'email', 'phone', 'location', 'links']
 const pick = (source, keys) => Object.fromEntries(keys.map(key => [key, source?.[key]]))
@@ -56,7 +53,8 @@ export function LetterPrintPage({ template, resumeData, letter, presentation }) 
  */
 export default function LetterStudio({
   resumeData, onResumeChange, resumeName, template, presentation, letter, onLetterChange, messages, setMessages,
-  jobText, onJobTextChange, included, onAddToResume, onRemoveFromResume, onBackToResume, onBack, onOpenTailor, userName = ''
+  jobText, onJobTextChange, included, onAddToResume, onRemoveFromResume, onBackToResume, onBack, onOpenTailor, userName = '',
+  pro = false, onUpgrade = null, getResumeId = null, usageKey = null
 }) {
   const latest = useRef({ letter, resumeData })
   latest.current = { letter, resumeData }
@@ -69,7 +67,9 @@ export default function LetterStudio({
   const [exportOpen, setExportOpen] = useState(false)
   const [exporting, setExporting] = useState(false)
   const [printing, setPrinting] = useState(false)
-  const [input, setInput] = useState('')
+  const [launch, setLaunch] = useState(null)
+  const pagesRef = useRef(1)
+  pagesRef.current = pages
   const [sigBusy, setSigBusy] = useState(false)
   const [sigError, setSigError] = useState('')
   const [notice, setNotice] = useState('')
@@ -173,25 +173,57 @@ export default function LetterStudio({
       resumeData: resume,
       letter: { role: roleOf(current, resume), date: current.dateAuto ? '' : current.date, recipient: current.recipient, subject: current.subject, showSubject: current.showSubject, salutation: current.salutation, signoff: current.signoff, paragraphs: current.paragraphs.map(({ kind, text }) => ({ kind, text })) },
       elements: [...elements.values()].slice(0, 120),
-      selection: active ? { id: active.id, label: describeResumeElement(active.id).label, text: active.text ?? '', highlighted } : null,
+      selection: active ? { id: active.id, path: active.path ?? null, label: describeResumeElement(active.id).label, text: active.text ?? '', highlighted } : null,
       conversation: messages.filter(turn => turn.text).slice(-10).map(turn => ({ role: turn.role, text: turn.text })),
       job: jobText?.trim() ? { text: jobText.slice(0, 2500), title: job?.title ?? '', company: job?.company ?? '' } : null
     }
   }
+  // Letter operations, plus the two the studio applies itself: spacing (Instant "Fix spacing") and fitting the page.
   const applyOperations = operations => {
     const current = latest.current
-    const result = applyLetterOperations({ letter: current.letter, resumeData: current.resumeData }, operations)
-    if (result.letter !== current.letter) setLetter(result.letter)
+    const spacing = operations.filter(operation => operation.type === 'set_letter_spacing').at(-1)?.spacing
+    const fitOnePage = operations.some(operation => operation.type === 'fit_one_page')
+    const result = applyLetterOperations({ letter: current.letter, resumeData: current.resumeData }, operations.filter(operation => operation.type !== 'set_letter_spacing' && operation.type !== 'fit_one_page'))
+    let next = result.letter
+    if (spacing && spacing !== (next.presentation?.spacing ?? 'standard')) next = { ...next, presentation: { ...next.presentation, spacing } }
+    if (next !== current.letter) setLetter(next)
     if (result.resumeData !== current.resumeData) setResume(result.resumeData)
-    return { changed: result.changed, fitOnePage: false }
+    return { changed: next !== current.letter || result.resumeData !== current.resumeData, fitOnePage }
+  }
+  // Tighter paragraphs first, then a smaller size in half-pixel steps, never below 9pt.
+  const fitLetterToOnePage = async () => {
+    await settleLayout(120)
+    if (pagesRef.current <= 1) return { ok: true, changed: false, note: 'It already fits on one page.' }
+    const original = latest.current.letter.presentation
+    if ((original.spacing ?? 'standard') !== 'compact') {
+      setPresentation({ spacing: 'compact' })
+      await settleLayout(160)
+      if (pagesRef.current <= 1) return { ok: true, changed: true, note: 'Brought the paragraphs closer together.' }
+    }
+    let size = Number(original.baseSize) || defaultBase
+    while (size > MIN_READABLE_BASE_SIZE) {
+      size = Math.max(MIN_READABLE_BASE_SIZE, Math.round((size - 0.5) * 2) / 2)
+      setPresentation({ baseSize: size })
+      await settleLayout(160)
+      if (pagesRef.current <= 1) return { ok: true, changed: true, note: `Text size ${size}px (${Math.round(size * 0.75 * 10) / 10}pt) and tighter paragraphs.` }
+    }
+    setPresentation({ spacing: original.spacing, baseSize: original.baseSize })
+    return { ok: false, changed: false, note: 'It won’t fit without going below 9pt. Shortening it would: try “Shorten my letter”.' }
   }
   const nimbus = useNimbusTurns({
-    turns: messages, setTurns: setMessages, available: true,
+    turns: messages, setTurns: setMessages, available: true, usageKey,
     adapter: {
       snapshot: () => structuredClone(latest.current),
       restore: snapshot => { setLetter(snapshot.letter); setResume(snapshot.resumeData) },
       applyOperations, buildContext,
-      fitToOnePage: async () => ({ ok: true, changed: false, note: '' })
+      fitToOnePage: fitLetterToOnePage,
+      runLocal: (feature, answers) => runLocalLetterFeature(feature.id, answers, { letter: latest.current.letter, job }),
+      resumeId: async () => {
+        if (!getResumeId) throw new Error('Sign in and save your resume first, then NIMBUS can use AI on this letter.')
+        return getResumeId()
+      },
+      stateKey: () => stableKey([latest.current.letter, pick(latest.current.resumeData, HEADER_KEYS)]),
+      pageCount: () => pagesRef.current
     }
   })
 
@@ -309,12 +341,24 @@ export default function LetterStudio({
     <div role="tabpanel" hidden={tab !== 'format'}>{format}</div>
   </div>
 
-  const chat = <NimbusChat inputRef={inputRef} turns={messages} busy={nimbus.busy} phase={nimbus.phase} task={nimbus.task} available
-    value={input} onChange={event => setInput(event.target.value)} onSend={text => { setInput(''); nimbus.run(text) }} onStop={nimbus.stop}
-    hints={LETTER_PLACEHOLDERS} suggestions={SUGGESTIONS} actions={nimbus}
-    greeting={greetingFor({ displayName: userName, resumeName: resumeData?.fullName })} />
+  // ---- NIMBUS menu for the letter (docs/nimbus-features-plan.md) ----
+  const written = letter.paragraphs.some(paragraph => String(paragraph.text ?? '').trim())
+  const letterSuggested = [...new Set([
+    ...(written ? [] : ['letter-write', 'letter-opening']),
+    ...lint.checks.filter(check => check.status === 'fail').map(check => CHECK_FEATURES[check.id]).filter(Boolean),
+    ...(pages > 1 ? ['letter-fit', 'letter-shorten'] : []),
+    'letter-spelling', 'letter-address', 'letter-spacing'
+  ])]
+  const letterForSelection = /^letter\.paragraph\./.test(String(selection?.path ?? '')) ? ['letter-rewrite', 'letter-spelling'] : []
+  const chat = <NimbusChat inputRef={inputRef} turns={messages} busy={nimbus.busy} phase={nimbus.phase} task={nimbus.task} available actions={nimbus}
+    greeting={greetingFor({ displayName: userName, resumeName: resumeData?.fullName })}
+    pro={pro} onUpgrade={onUpgrade} features={LETTER_FEATURES} categories={LETTER_CATEGORIES}
+    featureContext={{ resumeData, letter, selection, job: job ? { title: job.title ?? '', company: job.company ?? '' } : null }}
+    suggested={letterSuggested} selectionFeatures={letterForSelection}
+    typedSuggestions={question => letterSuggestions(question, { letter, job, role: roleOf(letter, resumeData) })}
+    launch={launch} documentNoun="letter" />
   const left = <AiRail nimbus={chat} docks={<>
-    <LetterGuide result={lint} busy={nimbus.busy} onFix={fix => nimbus.run(fix)} />
+    <LetterGuide result={lint} busy={nimbus.busy} fixable={check => Boolean(CHECK_FEATURES[check.id])} onFix={check => CHECK_FEATURES[check.id] && setLaunch({ featureId: CHECK_FEATURES[check.id], note: check.detail, nonce: Date.now() })} />
     <div className="rail-evidence rail-tailor">
       <svg className="rail-evidence-logo" viewBox="0 0 20 20" aria-hidden="true"><circle cx="10" cy="10" r="7" fill="none" stroke="currentColor" strokeWidth="1.6" /><circle cx="10" cy="10" r="3.2" fill="currentColor" /></svg>
       <span><b>Tailor to a job</b><small>Match your resume to this job first</small></span>
@@ -359,7 +403,7 @@ export default function LetterStudio({
   const canvas = <div className="studio-canvas letter-canvas" style={{ '--canvas-zoom': zoom }}>
     <CoverLetterPage template={template} resumeData={resumeData} letter={letter} presentation={presentation} onEdit={handleEdit} onSelect={selectElement}
       selectedId={selection?.id ?? null} onPages={setPages} onSignatureClick={pickSignature} />
-    {pages > 1 && <p className="letter-over" role="status">This letter runs onto {pages} pages. Shorten it, or ask NIMBUS to “shorten this to about 300 words”.</p>}
+    {pages > 1 && <p className="letter-over" role="status">This letter runs onto {pages} pages. Shorten it, or use NIMBUS: “Fit on one page” or “Shorten my letter”.</p>}
   </div>
 
   return <div className="studio letter-studio">

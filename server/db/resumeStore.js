@@ -283,11 +283,14 @@ export function createResumeStore({
     if (newId === id) throw new ResumeStoreError('invalid', 'The copy needs its own id.')
     const sourceRef = collectionFor(uid).doc(id)
     const copyRef = collectionFor(uid).doc(newId)
+    // NIMBUS AI edits (server/db/nimbusUsageStore.js) travel with the copy, so duplicating never resets them.
+    const usageFor = resumeId => userRef(uid).collection('nimbusUsage').doc(resumeId)
     return getDb().runTransaction(async transaction => {
-      const [source, copy] = await Promise.all([transaction.get(sourceRef), transaction.get(copyRef)])
+      const [source, copy, usage] = await Promise.all([transaction.get(sourceRef), transaction.get(copyRef), transaction.get(usageFor(id))])
       if (copy.exists) return toApiResume(newId, copy.data())
       if (!source.exists) throw new ResumeStoreError('not_found', 'Resume not found.')
       const takeSlot = await claimSlot(transaction, uid)
+      if (usage.exists && Number.isInteger(usage.data()?.aiEdits) && usage.data().aiEdits > 0) transaction.set(usageFor(newId), { aiEdits: usage.data().aiEdits, updatedAt: timestamp() })
       const original = toApiResume(id, source.data())
       const suffix = ' (copy)'
       const fields = validateResumeFields({ ...original, name: `${original.name.slice(0, MAX_NAME_LENGTH - suffix.length)}${suffix}` })

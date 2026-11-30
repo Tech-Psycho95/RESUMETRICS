@@ -27,7 +27,7 @@
 .letter-page .letter-subject { margin-bottom: 1.2em; font-weight: 700; }
 .letter-page .letter-body { max-width: 40em; }
 .letter-page .letter-salutation { margin-bottom: 1em; font-weight: 600; }
-.letter-page .letter-paragraph { margin-bottom: var(--letter-gap); line-height: 1.55; white-space: pre-line; text-wrap: pretty; hyphens: auto; }
+.letter-page .letter-paragraph { margin-bottom: var(--letter-gap); line-height: var(--letter-line, 1.55); white-space: pre-line; text-wrap: pretty; hyphens: auto; }
 .letter-page .letter-signoff { margin-top: 1.5em; }
 .letter-page .letter-signature-slot { display: flex; min-height: 2.8em; margin: .2em 0 .35em; }
 .letter-page .letter-signature-slot.is-center { justify-content: center; }

@@ -27,7 +27,7 @@ const unfoldMarks = value => String(value).replace(/\[\/?[bius]\]/g, '')
 
 // Soft-skill words ("teamwork", "communication") are everyday prose in a letter, not claims the guard should block.
 // Likewise words that are also ordinary English ("express my interest", "the next step", "excel at") are not skill claims in prose.
-const SOFT_SKILLS = new Set(['teamwork', 'communication', 'leadership', 'problem solving', 'stakeholder management', 'next.js', 'express.js', 'cursor', 'excel', 'ruby', 'testing', 'go', 'agile', 'ui/ux', 'responsive design', 'cloud platforms', 'accessibility'])
+export const SOFT_SKILLS = new Set(['teamwork', 'communication', 'leadership', 'problem solving', 'stakeholder management', 'next.js', 'express.js', 'cursor', 'excel', 'ruby', 'testing', 'go', 'agile', 'ui/ux', 'responsive design', 'cloud platforms', 'accessibility'])
 
 function checkFacts(values, context, label) {
   const invented = values.flatMap(value => findInventedFacts(value, context.sourceText)).filter(fact => !(fact.kind === 'skill' && SOFT_SKILLS.has(String(fact.value).toLowerCase())))

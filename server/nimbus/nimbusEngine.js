@@ -7,6 +7,9 @@ import { normalizeSectionSettings } from '../../src/editor/sectionSettings.js'
 import { normalizeLayout } from '../../shared/resumeLayout.js'
 import { lintResume, summarizeFindings } from '../../shared/resumeLint.js'
 import { BRAND } from '../../shared/brand.js'
+import { NimbusPlanError } from '../../shared/nimbusPlan.js'
+import { fingerprint } from '../../shared/nimbusResumeOps.js'
+import { featureInstruction } from '../../shared/nimbusFeatures.js'
 
 const catalogue = JSON.parse(readFileSync(new URL('../../src/fonts/fontCatalogue.json', import.meta.url), 'utf8'))
 const fontIds = new Set(catalogue.map(font => font.id))
@@ -122,14 +125,60 @@ export function promptBlocksFor(instruction, { feature } = {}) {
   return { suggest, design }
 }
 
+/** The TASK block of a guided task (quantify, tone, tailor, one-page, template), or ''. */
+const taskBlock = ({ feature, tone, pages }) => feature === 'tone' ? FEATURES.tone(tone) : feature === 'one-page' ? FEATURES['one-page'](pages ?? 2) : feature ? FEATURES[feature] ?? '' : ''
+
 export function systemPromptFor(instruction, options = {}) {
-  const blocks = promptBlocksFor(instruction, options)
-  const { feature, tone, pages } = options
-  const task = feature === 'tone' ? FEATURES.tone(tone) : feature === 'one-page' ? FEATURES['one-page'](pages ?? 2) : feature ? FEATURES[feature] ?? '' : ''
-  return [CORE, blocks.suggest ? SUGGEST : '', blocks.design ? DESIGN : '', task].join('')
+  const blocks = options.blocks ?? promptBlocksFor(instruction, options)
+  return [CORE, blocks.suggest ? SUGGEST : '', blocks.design ? DESIGN : '', taskBlock(options)].join('')
 }
 
 const clean = (value, max) => String(value ?? '').replace(/\u0000/g, '').slice(0, max)
+
+// ---- Feature runs (docs/nimbus-features-plan.md): one task from the NIMBUS menu, never a free instruction ----
+// Modes an AI feature may come back in. A conversation or refusal means "nothing to change"; it is given back.
+// An edit task may also come back as suggestions to approve (still limited to the feature's operations).
+export const RESULT_MODES = Object.freeze({
+  edit: ['edit', 'suggest', 'question', 'conversation', 'refuse'],
+  suggest: ['suggest', 'edit', 'question', 'conversation', 'refuse'],
+  options: ['options', 'conversation', 'refuse']
+})
+const OPTION_KINDS = { font: ['font'], colours: ['colour', 'palette'], templates: ['template'] }
+
+/** The system-prompt block that pins the model to one feature. */
+export function featureBlock(feature) {
+  const ops = Array.isArray(feature.ops) ? (feature.ops.length ? ` Use ONLY these operations: ${feature.ops.join(', ')}.` : ' Use no operations.') : ''
+  const mode = feature.mode === 'edit'
+    ? 'Reply mode "edit" (one step per part); mode "question" only when a fact you need is missing; mode "conversation" when there is nothing to change.'
+    : feature.mode === 'suggest' ? 'Reply mode "suggest" with items; mode "conversation" when nothing is worth suggesting.' : 'Reply mode "options".'
+  return `\nFEATURE: ${feature.id}. The person chose "${feature.label}" from the NIMBUS menu and answered its questions; USER REQUEST is built from those answers. Do exactly this task and nothing else. ${mode}${ops} When there is nothing to change, reply {"mode":"conversation","message":"…why not…"}; never send an edit or a step without operations.`
+}
+
+const operationsOf = turn => [...(turn.steps ?? []).flatMap(step => step.operations ?? []), ...(turn.items ?? []).flatMap(item => item.operations ?? [])]
+const multiset = values => values.map(value => fingerprint(value)).filter(Boolean).sort().join('\u0001')
+
+/** Extra checks for a feature's turn on top of validateNimbusTurn; throws NimbusPlanError so the model repairs it. */
+export function checkFeatureTurn(turn, feature, resumeData = {}) {
+  if (!RESULT_MODES[feature.mode].includes(turn.mode)) throw new NimbusPlanError(`This task answers in mode "${feature.mode}", not "${turn.mode}".`)
+  if (Array.isArray(feature.ops)) {
+    const outside = operationsOf(turn).find(operation => !feature.ops.includes(operation.type))
+    if (outside) throw new NimbusPlanError(`${outside.type} is not part of this task. Use only: ${feature.ops.join(', ') || 'no operations'}.`)
+  }
+  if (turn.mode === 'options' && OPTION_KINDS[feature.id] && !OPTION_KINDS[feature.id].includes(turn.options?.kind)) throw new NimbusPlanError(`This task offers ${OPTION_KINDS[feature.id].join(' or ')} choices.`)
+  if (feature.check === 'reorder-only') {
+    for (const operation of operationsOf(turn)) {
+      const current = resumeData?.[operation.section]?.[operation.itemIndex]?.bullets ?? []
+      if (multiset(operation.values ?? []) !== multiset(current)) throw new NimbusPlanError('Reorder the existing bullets only: the same bullets, word for word, in a new order.')
+    }
+  }
+  if (feature.check === 'same-skills') {
+    const skills = { ...(resumeData?.skills ?? {}) }
+    for (const operation of operationsOf(turn)) skills[operation.category] = operation.values
+    const before = multiset(Object.values(resumeData?.skills ?? {}).flat())
+    if (multiset(Object.values(skills).flat()) !== before) throw new NimbusPlanError('Regroup the skills that are listed: add none and drop none.')
+  }
+  return turn
+}
 
 // Empty fields and import notes carry no information for the model; dropping them keeps the prompt short.
 const compactResume = resume => JSON.stringify(resume, (key, value) => (value === '' || (Array.isArray(value) && !value.length) || key === 'missingFields' || key === 'confidenceNotes') ? undefined : value)
@@ -216,9 +265,17 @@ export function friendlyNimbusError(error) {
 
 /**
  * Plan one NIMBUS turn; returns a validated turn object (see shared/nimbusPlan.js).
- * options: { plan: 'free'|'pro', feature, tone } — feature is a guided Pro task (quantify, tone, tailor, one-page, template).
+ * run: { feature, answers, labels, followUp } — one task from the NIMBUS menu (shared/nimbusFeatures.js). The request
+ * is built here from the checked answers; followUp adds the answer to a question NIMBUS asked, or one of its
+ * suggestions to carry out. Older callers (evals) may still pass a plain instruction and a legacy feature/tone.
  */
-export async function planNimbusTurn({ instruction, context, onAttempt, plan = 'free', feature = null, tone = null }) {
+export async function planNimbusTurn({ instruction: plain = '', context, onAttempt, plan = 'free', feature: legacyFeature = null, tone: legacyTone = null, run = null }) {
+  const featureRun = run?.feature ?? null
+  const instruction = featureRun ? `${featureInstruction(featureRun, run.answers, run.labels)}${run.followUp ? `\n${run.followUp}` : ''}` : plain
+  const feature = featureRun ? featureRun.legacy ?? null : legacyFeature
+  const tone = featureRun ? run.answers?.tone ?? null : legacyTone
+  // A menu task carries everything it needs in its own request; earlier chat would only blur it.
+  if (featureRun) context = { ...context, conversation: [] }
   const resumeData = normalizeResumeData(context.resumeData)
   const userMessages = (Array.isArray(context.conversation) ? context.conversation : []).filter(message => message.role === 'user').map(message => message.text)
   const pages = Number.isInteger(context.style?.pages) ? context.style.pages : null
@@ -236,17 +293,27 @@ export async function planNimbusTurn({ instruction, context, onAttempt, plan = '
     currentTemplateId: context.templateId ?? null,
     plan
   }
-  const { blocks, reasoningEffort, maxCompletionTokens } = tokenPlanFor(instruction, { feature })
+  const planned = tokenPlanFor(instruction, { feature })
+  // A menu task gets only the prompt blocks it needs: the review guide for suggestion lists, design for design tasks.
+  const blocks = featureRun ? { suggest: featureRun.mode === 'suggest', design: Boolean(featureRun.design) } : planned.blocks
+  const light = featureRun && featureRun.mode === 'edit' && !featureRun.legacy
+  const reasoningEffort = light ? 'low' : planned.reasoningEffort
+  const maxCompletionTokens = light ? 4096 : planned.maxCompletionTokens
+  const base = systemPromptFor(instruction, { feature, tone, pages, ...(featureRun ? { blocks } : {}) })
   const { value, model, repaired } = await runStructuredTask({
     group: 'nimbus',
-    systemPrompt: systemPromptFor(instruction, { feature, tone, pages }),
+    systemPrompt: featureRun ? `${base}${featureBlock(featureRun)}` : base,
     userPrompt: buildPrompt({ instruction, context, resume: resumeData, findings, blocks }),
     temperature: 0.2,
     reasoningEffort,
     maxCompletionTokens,
     // First attempt: every part must pass, so the model repairs a refused part. Second attempt: keep what passed.
-    validate: (data, { attempt } = {}) => validateNimbusTurn(keepToRequest(data, instruction), { ...validationContext, strictSteps: attempt === 1 }),
-    fallback: error => ({ mode: 'conversation', tone: 'warning', message: friendlyNimbusError(error) }),
+    validate: (data, { attempt } = {}) => {
+      const turn = validateNimbusTurn(keepToRequest(data, instruction), { ...validationContext, strictSteps: attempt === 1 })
+      return featureRun ? checkFeatureTurn(turn, featureRun, resumeData) : turn
+    },
+    // `failed` tells the route the AI never produced a result, so the person's AI edit is given back.
+    fallback: error => ({ mode: 'conversation', tone: 'warning', message: friendlyNimbusError(error), failed: true }),
     onAttempt
   })
   // Template cards show the template's name, which the client sent with the catalogue.

@@ -58,12 +58,32 @@ function forcedResumeTurn(prompt, resume, itemIndex) {
   }
 }
 
-function nimbusTurn(prompt) {
+// Menu features (shared/nimbusFeatures.js): the system prompt names the feature. "mock:question" anywhere in the
+// person's answers makes NIMBUS ask first; the answer to it ("My answer: …") then gets the feature's normal result.
+function featureTurn(featureId, prompt, resume, itemIndex) {
+  const request = String(prompt).match(/USER REQUEST:\s*\n([\s\S]*?)\nSELECTION:/)?.[1] ?? ''
+  if (/mock:question/.test(request) && !/My answer:/.test(request)) return { mode: 'question', message: 'Mock NIMBUS needs one detail.', question: { text: 'What was the result?', quickReplies: ['Faster', 'Cheaper'] } }
+  if (/^summary-/.test(featureId)) {
+    const first = resume?.experience?.[0] ?? {}
+    return { mode: 'edit', message: 'Mock NIMBUS wrote your summary.', steps: [{ title: 'Write your summary', operations: [{ type: 'set_field', target: 'summary', value: [first.role && first.company ? `${first.role} at ${first.company}` : first.role, first.bullets?.[0]].filter(Boolean).join('. ') || 'Developer' }] }] }
+  }
+  if (featureId === 'bullets-write' || featureId === 'bullet-add') {
+    const [, section = 'experience', index = '0'] = request.match(/\((experience|projects)\.(\d+)\)/) ?? []
+    const note = (request.match(/(?:My notes|what I said): ([^\n]+?)(?:\. Strong verb|$)/)?.[1] ?? 'Shipped it').replace(/mock:question/g, '').trim()
+    return { mode: 'edit', message: 'Mock NIMBUS added a bullet.', steps: [{ title: 'Add a bullet', operations: [{ type: 'append_bullets', section, itemIndex: Number(index), values: [note] }] }] }
+  }
+  if (featureId === 'review' && !/Carry out your suggestion/.test(request)) return forcedResumeTurn('USER REQUEST:\nmock:suggest', resume, itemIndex)
+  if (featureId === 'trim') return forcedResumeTurn('USER REQUEST:\nmock:remove', resume, itemIndex)
+  return null
+}
+
+function nimbusTurn(prompt, system = '') {
   const forced = forcedMode(prompt)
   if (forced) return forced
   const resume = jsonAfter(prompt, 'RESUME')
   const itemIndex = (resume?.experience ?? []).findIndex(item => (item?.bullets ?? []).length >= 2)
-  const planned = forcedResumeTurn(prompt, resume, itemIndex)
+  const featureId = String(system).match(/\nFEATURE: ([\w-]+)\./)?.[1]
+  const planned = (featureId && featureTurn(featureId, prompt, resume, itemIndex)) || forcedResumeTurn(prompt, resume, itemIndex)
   if (planned) return planned
   if (itemIndex < 0) return { mode: 'question', message: 'Mock NIMBUS needs a little more to work with.', question: { text: 'Add a role with two bullets, then ask again.' } }
   const bullets = resume.experience[itemIndex].bullets
@@ -125,7 +145,7 @@ function complete(request) {
   // The first user message is the task; later ones are repair notes added after a rejected answer.
   const prompt = String(messages.find(message => message.role === 'user')?.content ?? '')
   const handler = TASKS.find(([pattern]) => pattern.test(system))?.[1]
-  const content = handler ? JSON.stringify(handler(prompt)) : 'OK'
+  const content = handler ? JSON.stringify(handler(prompt, system)) : 'OK'
   const promptTokens = Math.ceil(messages.reduce((sum, message) => sum + String(message?.content ?? '').length, 0) / 4)
   const completionTokens = Math.ceil(content.length / 4)
   return {

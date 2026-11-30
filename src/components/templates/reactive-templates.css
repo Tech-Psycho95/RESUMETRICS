@@ -238,7 +238,5 @@
 .generated-resume.template-reactive .generated-resume-photo-upload { display: grid; place-items: center; padding: 0; border: 1.5px dashed color-mix(in srgb, var(--rr-primary) 55%, #fff); border-radius: 6px; color: var(--rr-primary); background: color-mix(in srgb, var(--rr-primary) 8%, #fff); font: inherit; font-size: 1em; cursor: pointer; }
 .generated-resume.template-reactive .generated-resume-photo-upload span { font-size: 2.4em; line-height: 1; }
 .generated-resume.template-reactive.template-chikorita .generated-resume-photo-upload { border-radius: 50% !important; }
-/* On a solid colour header block blue would be unreadable, so links there stay white but underlined. */
-.generated-resume.template-reactive.template-ditgar .generated-resume-header a.generated-contact-link,
-.generated-resume.template-reactive.template-gengar .generated-resume-header a.generated-contact-link,
-.generated-resume.template-reactive.template-pikachu .generated-resume-header a.generated-contact-link { color: #fff !important; }
+/* On a solid colour header block blue would be unreadable, so link chips there are white (see .resume-link). */
+.generated-resume.template-reactive:is(.template-ditgar, .template-gengar, .template-pikachu) .generated-resume-header { --resume-link: #fff; }

@@ -18,8 +18,18 @@ const titleField = { experience: 'role', projects: 'name', education: 'degree' }
 const fieldLabels = {
   role: 'role', company: 'company', location: 'location', startDate: 'start date', endDate: 'end date',
   name: 'name', description: 'description', techStack: 'tech stack', degree: 'degree', institution: 'institution',
-  headline: 'headline', phone: 'phone', email: 'email', fullName: 'name', footerText: 'footer'
+  headline: 'headline', phone: 'phone', email: 'email', fullName: 'name', footerText: 'footer', dates: 'dates'
 }
+// The parts of an entry that can be taken off the page on their own (the title goes with the whole entry).
+const optionalParts = {
+  experience: ['company', 'location', 'dates'],
+  projects: ['techStack', 'description'],
+  education: ['institution', 'location', 'dates']
+}
+// "dates" is one part on the page: the start and end date together.
+const DATE_FIELDS = ['startDate', 'endDate']
+const partFields = part => part === 'dates' ? DATE_FIELDS : [part]
+const partOf = field => DATE_FIELDS.includes(field) ? 'dates' : field
 const skillLabels = { languages: 'Languages', frameworks: 'Frameworks', tools: 'Tools', databases: 'Databases', softSkills: 'Soft skills', other: 'Other skills' }
 export const skillCategoryLabel = category => skillLabels[category] ?? category
 
@@ -28,8 +38,12 @@ const newEntry = {
   projects: () => ({ name: '', description: '', techStack: [], bullets: [], links: [] }),
   education: () => ({ degree: '', institution: '', location: '', startDate: '', endDate: '', details: [] })
 }
-// The parts a new entry shows straight away, so the person can see where to type.
-const newEntryParts = { experience: ['bullets.0'], projects: ['techStack', 'description'], education: [] }
+// The parts a new entry shows straight away, so the person can see where to type. Each can be removed on its own.
+const newEntryParts = {
+  experience: ['company', 'startDate', 'endDate', 'bullets.0'],
+  projects: ['techStack', 'description', 'bullets.0'],
+  education: ['institution', 'startDate', 'endDate', 'details.0']
+}
 
 /** An entry with nothing typed yet (just added here or in the form), which shows every placeholder. */
 export function isBlankEntry(item) {
@@ -94,11 +108,15 @@ export function structureFor(selection, resumeData, sectionSettings = {}) {
     const title = entryTitle(section, item)
     const removals = []
     if (['bullets', 'details', 'links'].includes(field) && Number.isInteger(Number(itemIndexText))) {
-      if (list(item[field])[Number(itemIndexText)] !== undefined) {
+      // A line being added sits one past the typed ones, and can be removed like them.
+      const at = Number(itemIndexText)
+      if (at < list(item[field]).length || (field !== 'links' && at === list(item[field]).length)) {
         removals.push({ id: 'remove-line', label: `Remove this ${field === 'links' ? 'link' : field === 'details' ? 'detail' : 'bullet'}`, action: { type: 'remove_list_item', path } })
       }
-    } else if (field && field !== titleField[section] && filled(item[field])) {
-      removals.push({ id: 'remove-field', label: `Remove ${fieldLabels[field] ?? field}`, action: { type: 'clear_field', path: `${section}.${index}.${field}` } })
+    } else if (optionalParts[section].includes(partOf(field))) {
+      // The selected part is on the page (typed, or a placeholder being added), so it can always come off.
+      const part = partOf(field)
+      removals.push({ id: 'remove-field', label: `Remove ${fieldLabels[part] ?? part}`, action: { type: 'clear_field', path: `${section}.${index}.${part}` } })
     }
     removals.push({ id: 'remove-entry', label: `Remove whole ${noun}`, action: { type: 'remove_entry', section, index } })
 
@@ -109,11 +127,16 @@ export function structureFor(selection, resumeData, sectionSettings = {}) {
       if (!filled(item.description)) add('description', 'Description')
       add('bullets', 'Bullet')
     }
+    const noDates = !DATE_FIELDS.some(key => filled(item[key]))
     if (section === 'experience') {
+      if (!filled(item.company)) add('company', 'Company')
+      if (noDates) add('dates', 'Dates')
       if (!filled(item.location)) add('location', 'Location')
       add('bullets', 'Bullet')
     }
     if (section === 'education') {
+      if (!filled(item.institution)) add('institution', 'Institution')
+      if (noDates) add('dates', 'Dates')
       if (!filled(item.location)) add('location', 'Location')
       add('details', 'Detail')
     }
@@ -175,15 +198,16 @@ function emptySection(resumeData, id) {
 }
 
 /**
- * Applies one panel action. Returns { resumeData, sectionSettings, pending, select, message }
+ * Applies one panel action. Returns { resumeData, sectionSettings, pending, cleared, select, message }
  * or null when the action no longer fits the resume (it changed underneath).
- *   pending: paths of empty parts to show with placeholders; select: the path to put the cursor in.
+ *   pending: paths of empty parts to show with placeholders; cleared: paths a removal took off the page (they stop
+ *   showing as placeholders); select: the path to put the cursor in.
  */
 export function applyStructureAction(resumeData, sectionSettings, action) {
   if (!resumeData || !action?.type) return null
   const next = structuredClone(resumeData)
   let settings = normalizeSectionSettings(sectionSettings)
-  const done = (extra = {}) => ({ resumeData: next, sectionSettings: settings, pending: [], select: null, message: '', ...extra })
+  const done = (extra = {}) => ({ resumeData: next, sectionSettings: settings, pending: [], cleared: [], select: null, message: '', ...extra })
 
   if (action.type === 'clear_field') {
     const parts = action.path.split('.')
@@ -200,20 +224,27 @@ export function applyStructureAction(resumeData, sectionSettings, action) {
     const [section, indexText, field] = parts
     const item = next[section]?.[Number(indexText)]
     if (!item || !field || field === titleField[section]) return null
-    item[field] = Array.isArray(item[field]) ? [] : ''
-    return done({ message: `Removed the ${fieldLabels[field] ?? field}` })
+    const fields = partFields(field)
+    fields.forEach(key => { item[key] = Array.isArray(item[key]) ? [] : '' })
+    // The entry stays selected (on its title), so the other parts still being added to it keep showing.
+    return done({ cleared: fields.map(key => `${section}.${indexText}.${key}`), select: `${section}.${indexText}.${titleField[section]}`, message: `Removed the ${fieldLabels[field] ?? field}` })
   }
 
   if (action.type === 'remove_list_item') {
     const parts = action.path.split('.')
     const position = Number(parts.at(-1))
-    const owner = parts.length === 2 ? next[parts[0]] : next[parts[0]]?.[Number(parts[1])]?.[parts[2]]
-    if (!Array.isArray(owner) || !Number.isInteger(position) || position >= owner.length) return null
-    owner.splice(position, 1)
+    const inEntry = parts.length === 4
+    const entry = inEntry ? next[parts[0]]?.[Number(parts[1])] : null
+    const owner = inEntry ? (entry ? (entry[parts[2]] ??= []) : null) : next[parts[0]]
+    if (!Array.isArray(owner) || !Number.isInteger(position) || position < 0) return null
+    if (position < owner.length) owner.splice(position, 1)
+    // A line still being added (a placeholder, nothing typed yet) only has to leave the page.
+    else if (!inEntry || position !== owner.length) return null
     // The last certification or achievement takes its section with it.
     if (parts.length === 2 && LIST_SECTIONS.includes(parts[0]) && !owner.length) settings = withHidden(settings, parts[0], true)
     const what = parts[0] === 'links' || parts[2] === 'links' ? 'link' : parts[2] === 'details' ? 'detail' : parts.length === 2 ? singular[parts[0]] ?? 'item' : 'bullet'
-    return done({ message: `Removed the ${what}` })
+    const stay = inEntry ? { select: `${parts[0]}.${parts[1]}.${titleField[parts[0]]}` } : {}
+    return done({ cleared: [action.path], message: `Removed the ${what}`, ...stay })
   }
 
   if (action.type === 'remove_entry') {
@@ -262,6 +293,10 @@ export function applyStructureAction(resumeData, sectionSettings, action) {
     const [section, indexText, field] = parts
     const item = next[section]?.[Number(indexText)]
     if (!ENTRY_SECTIONS.includes(section) || !item || !field) return null
+    if (field === 'dates') {
+      const paths = DATE_FIELDS.map(key => `${section}.${indexText}.${key}`)
+      return done({ pending: paths, select: paths[0] })
+    }
     // A new bullet or detail goes after the ones already there.
     const path = ['bullets', 'details'].includes(field) ? `${section}.${indexText}.${field}.${list(item[field]).length}` : action.path
     return done({ pending: [path], select: path })
