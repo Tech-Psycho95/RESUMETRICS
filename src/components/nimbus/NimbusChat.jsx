@@ -290,7 +290,6 @@ export default function NimbusChat({
 
   const stage = live ? 'task' : draft ? 'asking' : 'menu'
   return <section className={`nimbus is-${stage}`} ref={sectionRef} aria-label="NIMBUS">
-    <h2 className="nimbus-wordmark">NIMBUS</h2>
     <div className="nimbus-cloud" aria-hidden="true">
       <BloubAIIcon state={available ? cloudState({ busy, phase, asking: stage !== 'menu' }) : 'idle'} followRegionRef={sectionRef} />
     </div>

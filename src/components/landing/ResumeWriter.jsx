@@ -7,51 +7,51 @@ import { BRAND } from '../../../shared/brand.js'
 import { onScroll, prefersReducedMotion } from './useLenis.js'
 
 const A4 = { width: 794, height: 1123 }
-const TEMPLATE_ID = 'gengar'
-const FONT = 'Sora, sans-serif'   // a geometric Google font from the app's own catalogue
+const TEMPLATE_ID = 'elegant-resume'
+const ACCENT = '#5b45e4'   // the landing page's violet (--lp-violet), so the page sits in the same colour family
 // The page is written between these points of the scene's scroll (keep in step with .lp-ink in landing-page.css).
 const WRITE_START = 0.03
 const WRITE_SPAN = 0.84
 const RING = 2 * Math.PI * 52
 
 // What the ring says while the page fills in.
-const stages = [[0, 'Adding your details'], [0.16, 'Writing your summary'], [0.34, 'Filling in your experience'], [0.62, 'Listing projects and skills'], [0.86, 'Finishing touches']]
+const stages = [[0, 'Adding your details'], [0.14, 'Writing your summary'], [0.28, 'Filling in your experience'], [0.66, 'Adding education and skills'], [0.9, 'Finishing touches']]
+
+// The sample fits exactly one A4 page in this template with Projects and Achievements hidden (the same setting the
+// Format panel uses). Change this together with TEMPLATE_ID, then check the last block still ends above the page's
+// bottom margin. (landingResumeData is also used by scripts/landing-shots, so it stays whole.)
+const HIDDEN_SECTIONS = { hidden: { projects: true, achievements: true } }
+
+// The page is written in whole blocks, top to bottom: the name, the headline, the contact line, each section heading
+// with its rule, then each entry or run of bullets. Revealing blocks (never inline pieces) means a line that wraps is
+// never clipped to its first line and no separator shows before its text.
+const WRITE_UNITS = '.generated-resume-identity > *, .generated-contact, .resume-section > h2, .resume-page-block'
 
 /**
- * A real template (Gengar) with the sample resume, written element by element as you scroll. Each element
- * gets its place in reading order (--i) and CSS reveals it once the scroll (--p) reaches it. The ring beside it counts
- * the same progress and turns into a green tick when the last line lands.
+ * A real template (Elegant Resume) with the sample resume on one full A4 page, written block by block as you scroll.
+ * Each block gets its place in reading order (--i) and CSS reveals it once the scroll (--p) reaches it. The ring beside
+ * it counts the same progress and turns into a green tick when the last line lands.
  */
 export default function ResumeWriter() {
   const sceneRef = useRef(null)
   const pageRef = useRef(null)
   const frameRef = useRef(null)
   const [scale, setScale] = useState(.6)
-  const [pageHeight, setPageHeight] = useState(A4.height)
   const [progress, setProgress] = useState(() => (prefersReducedMotion() ? 100 : 0))
   useScrollProgress(sceneRef, 'pin')
 
   const template = getResumeTemplate(TEMPLATE_ID)
   const Template = template.component
-  const presentation = { ...resolveResumePresentation(template, { fontFamily: FONT }), photo: template.defaultTheme.photo }
+  const presentation = resolveResumePresentation(template, { accentColor: ACCENT, sections: HIDDEN_SECTIONS })
 
-  // Tag the innermost elements in reading order, and crop the paper to where the content ends (once fonts settle).
+  // Tag the blocks in reading order, and load the template's own font.
   useLayoutEffect(() => {
     const page = pageRef.current
-    if (!page) return undefined
-    const nodes = [...page.querySelectorAll('[data-resume-element-id]')].filter(node => !node.querySelector('[data-resume-element-id]'))
-    nodes.forEach((node, index) => { node.classList.add('lp-ink'); node.style.setProperty('--i', index) })
-    page.style.setProperty('--n', nodes.length)
-    let cancelled = false
-    const measure = () => {
-      if (cancelled) return
-      const top = page.getBoundingClientRect().top
-      const scaleNow = page.getBoundingClientRect().width / A4.width || 1
-      const bottom = Math.max(...nodes.map(node => node.getBoundingClientRect().bottom - top)) / scaleNow
-      if (Number.isFinite(bottom)) setPageHeight(Math.min(A4.height, Math.max(760, Math.ceil(bottom + 44))))
-    }
-    loadFontsForPresentation(presentation).then(() => document.fonts.ready).then(() => requestAnimationFrame(measure))
-    return () => { cancelled = true }
+    if (!page) return
+    const units = [...page.querySelectorAll(WRITE_UNITS)]
+    units.forEach((unit, index) => { unit.classList.add('lp-ink'); unit.style.setProperty('--i', index) })
+    page.style.setProperty('--n', units.length)
+    loadFontsForPresentation(presentation)
   }, []) // eslint-disable-line react-hooks/exhaustive-deps
 
   useEffect(() => {
@@ -101,7 +101,7 @@ export default function ResumeWriter() {
       </div>
       {/* A picture of a sample resume: hidden from screen readers and keyboard focus (its heading and links are not
           part of this page), and described by the section's label instead. */}
-      <div className="lp-writer-paper" ref={frameRef} style={{ '--scale': scale, '--page-h': pageHeight }} aria-hidden="true" inert>
+      <div className="lp-writer-paper" ref={frameRef} style={{ '--scale': scale, '--page-h': A4.height }} aria-hidden="true" inert>
         <div className="lp-writer-sheet" ref={pageRef}>
           <Template resumeData={landingResumeData} presentation={presentation} preview />
         </div>

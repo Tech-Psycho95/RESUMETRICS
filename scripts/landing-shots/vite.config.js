@@ -12,6 +12,7 @@ import { fileURLToPath } from 'node:url'
 import { DEMO_USER, sampleEvidence, sampleResumes } from './sample.js'
 import { DEFAULT_SETTINGS } from '../../server/db/userStore.js'
 import { createNimbusRouter } from '../../server/routes/nimbus.routes.js'
+import { createMemoryNimbusUsageStore } from '../../server/db/nimbusUsageStore.js'
 import jdRoutes from '../../server/routes/jd.routes.js'
 import { createHrRouter } from '../../server/routes/hr.routes.js'
 import { createHrAuth } from '../../server/hr/hrAuth.js'
@@ -80,6 +81,10 @@ function demoApi() {
     response.json({ ok: true, job: saved.find(item => item.key === request.params.key) })
   })
   api.delete('/api/jobs/saved/:key', (request, response) => { saved = saved.filter(item => item.key !== request.params.key); response.json({ ok: true }) })
+  // "Did you apply?": nothing waiting, so no question card covers the screenshots.
+  api.get('/api/jobs/apply-checks', (_request, response) => response.json({ ok: true, checks: [] }))
+  api.put('/api/jobs/apply-checks/:key', (_request, response) => response.json({ ok: true, check: null }))
+  api.post('/api/jobs/apply-checks/:key/answer', (_request, response) => response.json({ ok: true, job: null }))
 
   // The HR portal's own "Explore the demo" workspace, kept in memory (the fake Firestore the tests use).
   const hrDb = createFakeFirestore()
@@ -88,7 +93,8 @@ function demoApi() {
 
   // NIMBUS sees the demo user as Pro; LANDING_SHOTS_PLAN=free shows the free plan (locks and the daily cap).
   const demoPlan = process.env.LANDING_SHOTS_PLAN === 'free' ? null : { tier: 'pro', status: 'active', term: 'yearly', currentPeriodEnd: '2027-10-14T00:00:00.000Z' }
-  api.use('/api/nimbus', createNimbusRouter({ users: { getPlan: async () => demoPlan } }))
+  // AI edits are counted in memory for the demo user (the real store is Firestore).
+  api.use('/api/nimbus', createNimbusRouter({ users: { getPlan: async () => demoPlan }, usage: createMemoryNimbusUsageStore() }))
   api.use('/api/jd', jdRoutes)
   return api
 }

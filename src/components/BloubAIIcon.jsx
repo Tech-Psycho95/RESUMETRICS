@@ -16,7 +16,11 @@ const BLOUB_STATE_MAP = Object.freeze({
   exclaim: 'exclaim'
 })
 
-const INK = '#0a0a0c'
+// NIMBUS's colours, shared with the landing page's sky (src/components/landing/NimbusSection.jsx): a violet body lit
+// from above, white eyes. INK also tints the thinking dots.
+const INK = '#4b38d0'
+const BODY_TOP = '#7a66f5'
+const BODY_BOTTOM = '#3d2bb8'
 const PAPER = '#ffffff'
 const CLOUD_SHAPE = SHAPE_BY_ID.get('nuage')?.radii ?? null
 
@@ -41,6 +45,7 @@ export default function BloubAIIcon({ state = 'idle', followRegionRef }) {
   const rawId = useId()
   const uid = rawId.replace(/[^a-zA-Z0-9_-]/g, '')
   const maskId = `bloub-mask-${uid}`
+  const bodyId = `bloub-body-${uid}`
 
   useEffect(() => {
     activeStateRef.current = mappedState
@@ -115,6 +120,7 @@ export default function BloubAIIcon({ state = 'idle', followRegionRef }) {
 
   return <svg className="bloub-ai-icon" viewBox={`${-DEMI_VIEWBOX} ${-DEMI_VIEWBOX} ${DEMI_VIEWBOX * 2} ${DEMI_VIEWBOX * 2}`} aria-hidden="true" focusable="false">
     <defs>
+      <linearGradient id={bodyId} gradientUnits="userSpaceOnUse" x1="0" y1={-RAYON} x2="0" y2={RAYON}><stop offset="0" stopColor={BODY_TOP} /><stop offset="1" stopColor={BODY_BOTTOM} /></linearGradient>
       <mask id={maskId} maskUnits="userSpaceOnUse" x={-DEMI_VIEWBOX} y={-DEMI_VIEWBOX} width={DEMI_VIEWBOX * 2} height={DEMI_VIEWBOX * 2}>
         <path d={frame.bodyPath} fill="#fff" />
         {frame.eyes.map((eye, index) => <path d={eye.d} transform={eye.matrix} opacity={eye.alpha} fill="#000" key={index} />)}
@@ -131,7 +137,7 @@ export default function BloubAIIcon({ state = 'idle', followRegionRef }) {
     {frame.dotsBehind && <g>{renderDots('behind')}</g>}
     <g opacity={frame.bodyAlpha}>
       <path d={frame.bodyPath} fill={PAPER} />
-      <g mask={`url(#${maskId})`}><rect x={-DEMI_VIEWBOX} y={-DEMI_VIEWBOX} width={DEMI_VIEWBOX * 2} height={DEMI_VIEWBOX * 2} fill={INK} /></g>
+      <g mask={`url(#${maskId})`}><rect x={-DEMI_VIEWBOX} y={-DEMI_VIEWBOX} width={DEMI_VIEWBOX * 2} height={DEMI_VIEWBOX * 2} fill={`url(#${bodyId})`} /></g>
     </g>
     {!frame.dotsBehind && <g>{renderDots('front')}</g>}
     {frame.notif && <circle cx={frame.notif.x} cy={frame.notif.y} r={frame.notif.r} fill={NOTIF_BLUE} />}
