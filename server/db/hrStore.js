@@ -495,7 +495,22 @@ export function createHrStore({ getDb = getConnectionStore, timestamp = () => Fi
 
   const deleteCandidate = (hrId, openingId, candidateId) => deleteCandidates(hrId, openingId, [candidateId])
 
-  return { getSessionState, bumpSessionVersion, replaceCredentials, createDemoAccount, deleteAccount, sweepExpiredDemos, ensureAccount, getAccount, getCredentials, registerAccount, updateDetails, listOpenings, getOpening, createOpening, updateOpening, updateOpeningSettings, deleteOpening, listCandidates, getCandidate, findDuplicate, addCandidate, decide, deleteCandidates, deleteCandidate, addMessage, listMessages }
+  /** Keeps the uploaded file itself (a small subdocument, removed with the candidate) so HR can open it as sent. */
+  async function saveCandidateFile(hrId, openingId, candidateId, { bytes, type, name }) {
+    const candidateRef = candidatesOf(hrId, openingId).doc(candidateId)
+    if (!(await candidateRef.get()).exists) throw new HrStoreError('not_found', 'This resume is no longer in the opening.')
+    await candidateRef.collection('files').doc('original').set({ bytes: Buffer.from(bytes), type: text(type, 80), name: text(name, 160), createdAt: timestamp() })
+  }
+
+  /** The uploaded file { bytes, type, name }, or null when it was not kept (older uploads, demo resumes, files over the size cap). */
+  async function getCandidateFile(hrId, openingId, candidateId) {
+    const snapshot = await candidatesOf(hrId, openingId).doc(candidateId).collection('files').doc('original').get()
+    if (!snapshot.exists) return null
+    const raw = snapshot.data()
+    return { bytes: Buffer.from(raw.bytes), type: raw.type, name: raw.name }
+  }
+
+  return { getSessionState, bumpSessionVersion, replaceCredentials, createDemoAccount, deleteAccount, sweepExpiredDemos, ensureAccount, getAccount, getCredentials, registerAccount, updateDetails, listOpenings, getOpening, createOpening, updateOpening, updateOpeningSettings, deleteOpening, listCandidates, getCandidate, findDuplicate, addCandidate, decide, deleteCandidates, deleteCandidate, saveCandidateFile, getCandidateFile, addMessage, listMessages }
 }
 
 export const hrStore = createHrStore()

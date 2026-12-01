@@ -1,4 +1,5 @@
 import { useState } from 'react'
+import AtsScorePanel from './AtsScorePanel.jsx'
 import {
   siBehance, siBitbucket, siCodechef, siCodeforces, siCoursera, siCredly, siDevdotto, siDribbble, siFacebook, siFigma,
   siGeeksforgeeks, siGithub, siGitlab, siGoogledocs, siGoogledrive, siGooglescholar, siHackerrank, siHashnode, siInstagram,
@@ -82,7 +83,7 @@ function SimpleList({ items }) {
   return <ul className="extraction-simple-list">{items.map((item, index) => <li key={index}>{item}</li>)}</ul>
 }
 
-export default function ResumeExtractionReview({ resumeData, uploadedFileName, parseMetadata, onContinue, onStartOver }) {
+export default function ResumeExtractionReview({ resumeData, uploadedFileName, parseMetadata, scan, onContinue, onStartOver }) {
   const [showAllSkills, setShowAllSkills] = useState(false)
   const contact = [['Email', resumeData.email], ['Phone', resumeData.phone], ['Location', resumeData.location]]
   const hasContact = contact.some(([, value]) => hasText(value))
@@ -138,6 +139,8 @@ export default function ResumeExtractionReview({ resumeData, uploadedFileName, p
       {customSections.map(([label, items]) => <ReviewSection key={label} label={label} count={items.length}><SimpleList items={items} /></ReviewSection>)}
     </div>
 
-    <div className="state-actions"><button className="btn btn-secondary" onClick={onStartOver}>Start over</button><button className="btn btn-primary" onClick={onContinue}>Choose template</button></div>
+    {scan && <AtsScorePanel scan={scan} title="Your resume's ATS score" />}
+
+    <div className="state-actions"><button className="btn btn-secondary" onClick={onStartOver}>Start over</button><button className="btn btn-primary" onClick={onContinue}>Let’s fix your resume</button></div>
   </section>
 }

@@ -110,6 +110,41 @@ export const hrApi = {
   decide: (openingId, candidateId, status, reason = '') => request(`/openings/${id(openingId)}/candidates/${id(candidateId)}`, { method: 'PATCH', body: { status, reason } }).then(data => data.candidate),
   /** action: 'shortlist' | 'reject' | 'reset' | 'remove' */
   bulk: (openingId, ids, action, reason = '') => request(`/openings/${id(openingId)}/candidates/bulk`, { method: 'POST', body: { ids, action, reason } }),
+  /** Keeps the original file with its scored resume (best effort: a failure never undoes the score). Files over 780 KB are not kept. */
+  async keepFile(openingId, candidateId, file) {
+    const session = getSession()
+    if (!file || file.size > 780_000 || !candidateId) return false
+    const type = file.type || (/\.pdf$/i.test(file.name) ? 'application/pdf' : /\.docx$/i.test(file.name) ? 'application/vnd.openxmlformats-officedocument.wordprocessingml.document' : /\.txt$/i.test(file.name) ? 'text/plain' : '')
+    try {
+      const response = await fetch(`${API_BASE}/api/hr/openings/${id(openingId)}/candidates/${id(candidateId)}/file`, {
+        method: 'PUT',
+        headers: { 'Content-Type': type, 'X-File-Name': encodeURIComponent(file.name).slice(0, 150), ...(session ? { Authorization: `Bearer ${session.token}` } : {}) },
+        body: file
+      })
+      return response.ok
+    } catch { return false }
+  },
+  /** Opens the original file in `tab` (a window opened by the click, so pop-up blockers allow it). A PDF shows in the browser's viewer. */
+  async openFile(openingId, candidateId, tab) {
+    const session = getSession()
+    let response
+    try {
+      response = await fetch(`${API_BASE}/api/hr/openings/${id(openingId)}/candidates/${id(candidateId)}/file`, { headers: session ? { Authorization: `Bearer ${session.token}` } : {} })
+    } catch {
+      tab?.close()
+      throw new HrApiError(`Couldn’t reach ${BRAND.name}. Check your connection.`, { code: 'network' })
+    }
+    if (!response.ok) {
+      tab?.close()
+      const data = await response.json().catch(() => ({}))
+      if (response.status === 401) { clearSession(); window.dispatchEvent(new Event(SESSION_ENDED)) }
+      throw new HrApiError(data.error || 'The original file could not be opened.', { status: response.status, code: data.code })
+    }
+    const url = URL.createObjectURL(await response.blob())
+    if (tab) tab.location.href = url
+    else window.open(url, '_blank')
+    setTimeout(() => URL.revokeObjectURL(url), 5 * 60_000)
+  },
   /** Downloads the shortlist as a CSV file (the session header can't ride on a plain link). */
   async exportShortlist(openingId) {
     const session = getSession()

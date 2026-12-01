@@ -36,6 +36,7 @@ function useUploadQueue(openingId, onScored, blindRef) {
           update(key, { status: 'scoring', message: '' })
           try {
             const candidate = await hrApi.uploadCandidate(openingId, file.name, document)
+            await hrApi.keepFile(openingId, candidate.id, file)
             update(key, { status: 'done', message: blindRef.current ? `score ${candidate.score}` : `${candidate.name} · ${candidate.score}` })
             onScored()
             break
@@ -111,6 +112,13 @@ export default function HrOpening() {
   const [dragging, setDragging] = useState(false)
   const inputRef = useRef(null)
   const blindRef = useRef(false)
+
+  // The tab is opened inside the click so the browser allows it; the file fills it once it arrives.
+  const openOriginal = candidateId => {
+    const tab = window.open('', '_blank')
+    if (tab) tab.document.write('<title>Resume</title><p style="font:16px system-ui;padding:24px">Opening the resume…</p>')
+    hrApi.openFile(openingId, candidateId, tab).catch(problem => setError(problem.message))
+  }
 
   const load = useCallback(() => hrApi.getOpening(openingId).then(next => { setData(next); setError('') }).catch(problem => setError(problem.message)), [openingId])
   useEffect(() => { load() }, [load])
@@ -291,6 +299,7 @@ export default function HrOpening() {
               <th>Must-haves</th>
               {sortHeader('years', 'Years')}
               <th>Missing must-haves</th>
+              <th className="hr-col-file">Resume</th>
             </tr></thead>
             <tbody>
               {rows.map(row => <tr key={row.id} className={`hr-row-link${activeId === row.id ? ' is-selected' : ''}${selected.has(row.id) ? ' is-picked' : ''}`} tabIndex={0} onClick={() => setActiveId(row.id)} onKeyDown={event => { if (event.key === 'Enter') setActiveId(row.id) }}>
@@ -303,6 +312,11 @@ export default function HrOpening() {
                 <td className="hr-num">{row.mustHaveMet}/{row.mustHaveTotal}</td>
                 <td className="hr-num">{row.years}</td>
                 <td>{row.missingMustHave.length ? <Tags items={row.missingMustHave.slice(0, 3)} tone="missing" /> : <span className="hr-ok">All met</span>}{row.missingMustHave.length > 3 && <span className="hr-sub">+{row.missingMustHave.length - 3} more</span>}</td>
+                <td className="hr-col-file" onClick={event => event.stopPropagation()}>
+                  <button className="hr-icon-btn" type="button" title="Open the original resume in a new tab" aria-label={`Open ${displayName(row, blind)}'s resume in a new tab`} onClick={() => openOriginal(row.id)}>
+                    <svg viewBox="0 0 20 20" width="18" height="18" aria-hidden="true"><path d="M5 2.5h6.5L15 6v11.5H5zM11.5 2.5V6H15M7.5 10h5M7.5 13h5" fill="none" stroke="currentColor" strokeWidth="1.4" strokeLinejoin="round" strokeLinecap="round" /></svg>
+                  </button>
+                </td>
               </tr>)}
             </tbody>
           </table></div>}
