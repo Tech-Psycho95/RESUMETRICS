@@ -486,6 +486,7 @@
 .template-gallery-sheet .generated-resume { width: 794px; height: 1123px; min-height: 0; margin: 0; overflow: hidden; border: 0; box-shadow: none; }
 .template-gallery-info { display: grid; gap: 5px; padding: 12px 14px 14px; }
 .template-gallery-info b { color: #172033; font-size: 16px; font-weight: 650; }
+.template-ats-badge { display: inline-block; margin-left: 7px; padding: 2px 7px; border-radius: 999px; color: #2f6a46; background: #e6f5eb; font-size: 10px; font-style: normal; font-weight: 750; letter-spacing: .01em; vertical-align: 2px; }
 .template-gallery-info small { display: -webkit-box; overflow: hidden; color: #64708a; font-size: 12.5px; line-height: 1.45; -webkit-box-orient: vertical; -webkit-line-clamp: 3; }
 .template-gallery-tags { display: flex; flex-wrap: wrap; gap: 5px; margin-top: 2px; }
 .template-gallery-tags i { padding: 2px 8px; border-radius: 999px; color: #4a5570; background: #f2f3f8; font-size: 11.5px; font-style: normal; font-weight: 600; }
@@ -493,6 +494,7 @@
 [data-resolved-theme="dark"] .templates-group-heading h2, [data-resolved-theme="dark"] .template-gallery-info b { color: #edf1ff; }
 [data-resolved-theme="dark"] .template-gallery-card { border-color: #2a3450; background: #19223a; box-shadow: none; }
 [data-resolved-theme="dark"] .template-gallery-tags i { color: #c3cbe0; background: #222c45; }
+[data-resolved-theme="dark"] .template-ats-badge { color: #b8f0c8; background: #1d4930; }
 @media (prefers-reduced-motion: reduce) { .template-gallery-card { transition: none; } }
 
 /* Profile photo: preview with an Instagram-style drag-and-zoom cropper. */

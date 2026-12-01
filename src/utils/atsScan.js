@@ -60,17 +60,21 @@ const isFontColourDark = value => typeof value === 'string' && value.startsWith(
 export function scanDraftResume(resumeData, { template, presentation, fontFamily, fontColor, useGlobalTextColor, globalFontSize, pages, text } = {}) {
   const photoShown = Boolean(presentation?.photo?.uploaded) && presentation.photo.visible !== false
   const size = Number(globalFontSize)
+  const profile = template?.atsProfile ?? {}
   return compact(evaluateAts(resumeData, {
     layout: {
-      columns: template?.layout ? template.layout !== 'single-column' : undefined,
-      images: template ? photoShown : undefined,
-      contactInBody: template ? true : undefined,
+      columns: template ? Boolean(profile.columns ?? template.layout === 'two-column') : undefined,
+      images: template ? Boolean(profile.images || photoShown) : undefined,
+      contactInBody: template && typeof profile.contactInBody === 'boolean' ? profile.contactInBody : undefined,
       font: fontFamily || template?.defaultTheme?.fontFamily || undefined,
       bodySize: Number.isFinite(size) && size > 0 ? size : undefined,
       textColor: useGlobalTextColor && isFontColourDark(fontColor) ? fontColor : undefined
     },
     pages: pages ?? null,
     text: text || '',
-    file: { type: 'pdf', textLayer: true, encrypted: false }
+    // This is a DOM preflight, not a claim that the browser's PDF writer produced a
+    // readable artifact. printResume performs a second text-presence check immediately
+    // before opening the print dialog.
+    file: { type: 'pdf', textLayer: Boolean(String(text || '').trim()), encrypted: false }
   }))
 }

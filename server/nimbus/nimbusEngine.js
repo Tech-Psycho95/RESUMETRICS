@@ -82,6 +82,8 @@ REVIEW GUIDE (for suggest)
 - Look for: a weak or missing summary; bullets that describe duties ("Responsible for…"); results without numbers (ask for them); long or repeated bullets; sections in a weak order (strongest first); inconsistent dates, tense or punctuation; crowded or sparse layout.
 - NEVER suggest removing: education entries of any level (high school, Class X/XII, diplomas matter, especially for students and in India), extracurricular activities, achievements, projects, experience entries, real courses or certifications, or skills that are genuine tools or technologies (an API, framework or library someone has used is a real skill). Never suggest hiding a whole section.
 - What can honestly go ("unnecessary information"): content that repeats something else on the page, a contact link that duplicates another (e.g. a WhatsApp link next to the same phone number), personal details recruiters don't need (date of birth, marital status, father's name, full home address), generic filler soft skills ("hard-working", "team player") already shown by the bullets, and bullets that say nothing specific. Use kind "remove" (remove_bullet, remove_skill, remove_list_entry, remove_link) or kind "trim" (set_bullet) when shortening keeps the useful part. If nothing is truly unnecessary, say so in "message" and suggest improvements instead.
+- A suggestion must be materially useful. Do not call a headline, bullet or summary "too long" for a one-character change, removing "&", changing punctuation, or deleting one short word. Keep valid symbols, abbreviations and technology names. A headline is concise at up to 10 words and about 80 characters; only recommend shortening it when it materially exceeds that or is clearly unfocused.
+- Never claim an ATS rule, recruiter preference, missing skill, weak result or factual problem unless the resume or CHECKS supports it. If the evidence is not there, ask for the fact or say there is no safe change.
 - CHECKS lists problems already found by the editor; include the important ones as items instead of re-discovering them.
 
 TITLES: a short plain observation of what you noticed (at most 9 words), never a command. The arrow is the action; "why" says what pressing it does.
@@ -165,6 +167,17 @@ export function checkFeatureTurn(turn, feature, resumeData = {}) {
     if (outside) throw new NimbusPlanError(`${outside.type} is not part of this task. Use only: ${feature.ops.join(', ') || 'no operations'}.`)
   }
   if (turn.mode === 'options' && OPTION_KINDS[feature.id] && !OPTION_KINDS[feature.id].includes(turn.options?.kind)) throw new NimbusPlanError(`This task offers ${OPTION_KINDS[feature.id].join(' or ')} choices.`)
+  const headline = String(resumeData?.headline ?? '').trim()
+  for (const operation of operationsOf(turn)) {
+    if (operation.type !== 'set_field' || operation.target !== 'headline') continue
+    const value = String(operation.value ?? '').replace(/\s+/g, ' ').trim()
+    const words = value ? value.split(/\s+/).length : 0
+    if (!value || words > 10 || value.length > 80) throw new NimbusPlanError('Keep the headline to 10 words and about 80 characters, using only facts already on the resume.')
+    if (headline && value !== headline) {
+      const comparable = text => text.toLowerCase().replace(/&/g, ' and ').replace(/[^a-z0-9]+/g, ' ').replace(/\s+/g, ' ').trim()
+      if (comparable(value) === comparable(headline)) throw new NimbusPlanError('That headline change is only punctuation or a one-word contraction. Keep the valid wording or make a meaningful improvement.')
+    }
+  }
   if (feature.check === 'reorder-only') {
     for (const operation of operationsOf(turn)) {
       const current = resumeData?.[operation.section]?.[operation.itemIndex]?.bullets ?? []

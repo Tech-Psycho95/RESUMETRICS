@@ -96,8 +96,6 @@ export const featureCases = [
   { feature: 'templates', answers: {} },
   { feature: 'bold-results', answers: {} },
   { feature: 'spelling', answers: { scope: 'whole' }, allowNothing: true },
-  { feature: 'tone', answers: { tone: 'Concise' } },
-  { feature: 'review', answers: {} },
   { feature: 'tailor', answers: {}, job: 'frontend' },
   { document: 'letter', letter: 'empty', job: 'frontend', feature: 'letter-write', answers: { job: 'Frontend Engineer at Brightwave', why: 'their dashboard serves support teams, like the one I built at Northwind', lead: 'My experience', tone: 'Warm' } },
   { document: 'letter', letter: 'empty', job: 'frontend', feature: 'letter-opening', answers: { source: 'their careers page' } },

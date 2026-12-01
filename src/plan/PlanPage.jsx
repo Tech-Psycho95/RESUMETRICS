@@ -10,7 +10,7 @@ const Dash = () => <svg className="plan-dash" viewBox="0 0 20 20" aria-hidden="t
 
 const [INSTANT, SINGLE, WHOLE] = FEATURE_GROUPS
 const FREE_FEATURES = [`${FREE_RESUME_LIMIT} resumes`, 'Every template', `${INSTANT.count} Instant NIMBUS features, unlimited`, `${AI_EDITS_PER_RESUME.free} NIMBUS AI edits per resume`, 'Cover letters', 'GitHub evidence check', 'PDF, Word and text export']
-const PRO_FEATURES = ['Unlimited resumes', `${AI_EDITS_PER_RESUME.pro} NIMBUS AI edits per resume`, `All ${INSTANT.count + SINGLE.count + WHOLE.count} NIMBUS features: review, tone, tailor, write the whole letter`, 'Job tailoring: match score and one-click fixes', 'Job tracker: openings from LinkedIn, Naukri, Indeed and more', 'Every opening ranked against your resume', 'Application board from saved to offer']
+const PRO_FEATURES = ['Unlimited resumes', `${AI_EDITS_PER_RESUME.pro} NIMBUS AI edits per resume`, `All ${INSTANT.count + SINGLE.count + WHOLE.count} focused NIMBUS features, including job tailoring and one-page cuts`, 'Job tailoring: match score and one-click fixes', 'Job tracker: openings from LinkedIn, Naukri, Indeed and more', 'Every opening ranked against your resume', 'Application board from saved to offer']
 const LIFETIME_FEATURES = ['Everything in Pro, for good', 'One payment, no renewals', 'Every Pro feature we add later']
 
 const COMPARE = [
@@ -19,7 +19,7 @@ const COMPARE = [
   ['NIMBUS AI edits per resume (its cover letter shares them)', `${AI_EDITS_PER_RESUME.free}`, `${AI_EDITS_PER_RESUME.pro}`],
   [`Instant NIMBUS features (${INSTANT.count}: spacing, dates, sections, size…), no AI`, 'Unlimited', 'Unlimited'],
   [`NIMBUS AI single edits (${SINGLE.count}: a summary, a bullet, a paragraph, spelling…)`, true, true],
-  [`Whole-document NIMBUS (${WHOLE.count}: review, tone, tailor, every bullet, whole-resume spelling)`, false, true],
+  [`Whole-document NIMBUS (${WHOLE.count}: tailor, one-page cuts, every bullet, whole-resume spelling)`, false, true],
   ['Cover letter AI, one paragraph at a time', true, true],
   ['Cover letter AI, the whole letter in one go', false, true],
   ['NIMBUS requests per day (safety cap)', '20', '150'],

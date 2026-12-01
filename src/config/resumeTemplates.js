@@ -39,9 +39,24 @@ const templateSummaries = {
   rhyhorn: 'A minimal header and generous whitespace for designers and writers.',
   scizor: 'An accent rule on every page and capitalised headings for executive resumes.'
 }
+// These designs keep a single top-to-bottom text flow and use no photo by default.
+// They are the first recommendations for applications where ATS parsing matters.
+export const ATS_FRIENDLY_TEMPLATE_IDS = Object.freeze(new Set([
+  'navy-professional', 'elegant-resume', 'curve-academic', 'receive',
+  'kakuna', 'lapras', 'meowth', 'onyx', 'rhyhorn', 'scizor'
+]))
 const defineTemplate = definition => Object.freeze({
   supportedFeatures, category: 'Resume template',
   summary: templateSummaries[definition.id] ?? definition.description,
+  // Keep the ATS claim separate from the visual layout label. Some supplied designs
+  // use a margin grid or entry columns while still looking like one page in the gallery.
+  atsProfile: {
+    safe: ATS_FRIENDLY_TEMPLATE_IDS.has(definition.id),
+    columns: definition.layout === 'two-column',
+    images: false,
+    contactInBody: true,
+    ...(definition.atsProfile ?? {})
+  },
   ...definition,
   defaultTheme: { pageSize: 'A4', spacing: 'comfortable', ...definition.defaultTheme }
 })
@@ -66,12 +81,12 @@ const latex = (id, name, component, { description, layout, tags, accentColor, fo
 
 export const resumeTemplates = [
   defineTemplate({ id: 'navy-professional', name: 'Navy Professional', description: 'Formal navy headings, centered identity, and an education-first single column.', source: 'Christian Maria Giannetti — supplied resume.cls example', component: NavyProfessionalTemplate, layout: 'single-column', tags: ['Formal', 'Education first'], collection: 'classic', supportsPhoto: true, defaultTheme: { accentColor: '#294a69', fontFamily: 'Roboto, sans-serif', photo: { source: samplePortrait, width: 72, height: 72, shape: 'circle', objectFit: 'cover' } } }),
-  latex('minimal-academic', 'Minimal Academic', MinimalAcademicTemplate, { accentColor: '#6b7d8f', fontFamily: 'Nunito Sans, sans-serif', layout: 'single-column', tags: ['Academic', 'Margin labels', 'Minimal'], description: 'Spaced name, uppercase section labels in a left margin column and grey body text.', source: 'Minimal Academic CV (Overleaf), supplied source' }),
+  latex('minimal-academic', 'Minimal Academic', MinimalAcademicTemplate, { accentColor: '#6b7d8f', fontFamily: 'Nunito Sans, sans-serif', layout: 'two-column', tags: ['Academic', 'Margin labels', 'Minimal'], description: 'Spaced name, uppercase section labels in a left margin column and grey body text.', source: 'Minimal Academic CV (Overleaf), supplied source' }),
   latex('libre-cv', 'Libre CV', LibreCvTemplate, { accentColor: '#111111', fontFamily: 'Libertinus Sans, sans-serif', layout: 'two-column', tags: ['Two-column', 'Small caps', 'Classic'], description: 'paracol two-column CV with small-caps ruled sections and an identity card.', source: 'Libre CV (Overleaf), supplied source' }),
   latex('simple-hipster', 'Simple Hipster', SimpleHipsterTemplate, { accentColor: '#30a8d8', fontFamily: 'Raleway, sans-serif', layout: 'two-column', tags: ['Two-column', 'Photo', 'Timeline'], description: 'Dark header band, grey photo sidebar with tag labels and a dated timeline.', source: 'LaTeX Ninja, simplehipstercv (lighthipster), supplied source', supportsPhoto: true, photo: { source: samplePortrait, width: 120, height: 120, shape: 'circle', objectFit: 'cover' } }),
   latex('keywords-cv', 'Single-page Keywords', KeywordsCvTemplate, { accentColor: '#4b9fd5', fontFamily: 'Raleway, sans-serif', layout: 'two-column', tags: ['Two-column', 'Icons', 'One page'], description: 'Outlined surname, icon section headings and two columns under a full-width summary.', source: 'Sample single page resume with keywords (my_cv class), supplied source' }),
   latex('elegant-resume', 'Elegant Resume', ElegantResumeTemplate, { accentColor: '#4a7bd6', fontFamily: 'Lato, sans-serif', layout: 'single-column', tags: ['Single-column', 'Icons', 'Senior'], description: 'Centred tracked capitals, blue rules, icon contact line and dashed dividers.', source: 'Harikrishnan B. Kurup, cvhari class, supplied source' }),
-  latex('developer-cv', 'Developer CV', DeveloperCvTemplate, { accentColor: '#111111', fontFamily: 'Raleway, sans-serif', layout: 'single-column', tags: ['Compact', 'Dated entries', 'Icons'], description: 'Icon contact grid, summary beside skills and an entry list with dates in the margin.', source: 'Developer CV v2 (LaTeXTemplates.com, MIT), supplied source' }),
+  latex('developer-cv', 'Developer CV', DeveloperCvTemplate, { accentColor: '#111111', fontFamily: 'Raleway, sans-serif', layout: 'two-column', tags: ['Compact', 'Dated entries', 'Icons'], description: 'Icon contact grid, summary beside skills and an entry list with dates in the margin.', source: 'Developer CV v2 (LaTeXTemplates.com, MIT), supplied source' }),
   defineTemplate({ id: 'curve-academic', name: 'CurVe Academic', description: 'Academic typography, section rules, and clearly dated entries.', source: 'LianTze Lim — supplied CurVe example (2024)', component: CurveAcademicTemplate, layout: 'single-column', tags: ['Academic', 'Section rules'], collection: 'classic', supportsPhoto: true, defaultTheme: { accentColor: '#62774a', fontFamily: 'Roboto Slab, serif', photo: { source: samplePortrait, width: 72, height: 72, shape: 'circle', objectFit: 'cover' } } }),
   defineTemplate({ id: 'receive', name: 'ReCeiVe', description: 'Engineering CV with a profile header, clear dates, and soft copper accents.', source: 'Ged Lex — supplied ReCeiVe 1.12.0 example', component: ReceiveTemplate, layout: 'single-column', tags: ['Engineering', 'Profile header'], collection: 'classic', supportsPhoto: true, defaultTheme: { accentColor: '#a45c35', fontFamily: 'Roboto, sans-serif', photo: { source: samplePortrait, width: 72, height: 72, shape: 'circle', objectFit: 'cover' } } }),
 
@@ -94,6 +109,7 @@ export const resumeTemplates = [
 
 // Old saved drafts retain their data and resolve to the new default design.
 export const getResumeTemplate = templateId => resumeTemplates.find(template => template.id === templateId) || (templateId ? resumeTemplates[0] : undefined)
+export const isAtsFriendlyTemplate = template => Boolean(template?.atsProfile?.safe)
 export const resolveResumePresentation = (template, presentation = {}) => ({
   ...template?.defaultTheme,
   ...Object.fromEntries(Object.entries(presentation).filter(([, value]) => value != null))

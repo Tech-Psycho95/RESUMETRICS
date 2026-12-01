@@ -85,7 +85,7 @@ nothing to run.
 |---|---|---|
 | Instant features (spacing, size, dates, sections, links…) | All, unlimited | All, unlimited |
 | AI features | Single edits only | Every feature, including whole-resume ones |
-| **AI edits per resume** (its cover letter shares the same count) | **5** | **100** |
+| **AI edits per resume** (its cover letter shares the same count) | **5** | **30** |
 | Safety cap per account per day (abuse guard, already exists) | 20 | 150 |
 
 - **What counts as one AI edit:** one feature run that reaches the model and comes back with a result.
@@ -98,17 +98,17 @@ nothing to run.
 - **When it runs out:**
   - Free: the AI cards show "0 of 5 AI edits left on this resume", Instant features keep working, and a *See Pro*
     link opens the upgrade dialog.
-  - Pro at 100: the cards say so. The limit lives in `shared/plans.js` (`AI_EDITS_PER_RESUME = { free: 5, pro: 100 }`),
+  - Pro at 30: the cards say so. The limit lives in `shared/plans.js` (`AI_EDITS_PER_RESUME = { free: 5, pro: 30 }`),
     so it is one number to change.
 - **Demo workspace** (Pro features, no account): counted in memory per demo session, same 100 limit.
 
 ### Billing page (`src/plan/PlanPage.jsx`)
-- The **comparison table** gets new rows from the same constants: "AI edits per resume · 5 · 100", "Instant
-  NIMBUS features · Unlimited · Unlimited", "Whole-resume AI (review, tone, tailor, fix all bullets…) · — · ✓",
+- The **comparison table** gets new rows from the same constants: "AI edits per resume · 5 · 30", "Instant
+  NIMBUS features · Unlimited · Unlimited", "Whole-resume AI (tailor, one-page cuts, fix all bullets…) · — · ✓",
   "Cover letter AI: single paragraphs · ✓ · ✓", "Cover letter AI: write the whole letter · — · ✓". The free and
   Pro card bullet lists update to match.
 - **New "What you get from NIMBUS" visual** above the table:
-  1. **AI edits per resume:** two horizontal bars, Free 5 and Pro 100, on a shared scale with the numbers labelled
+  1. **AI edits per resume:** two horizontal bars, Free 5 and Pro 30, on a shared scale with the numbers labelled
      (5 is drawn small on purpose; that is the point).
   2. **Features available:** a ring per plan, e.g. Free "51 of 73 features" and Pro "73 of 73", split into Instant
      and AI segments.
@@ -117,7 +117,7 @@ nothing to run.
 
   Built with the project's own CSS/SVG (no chart library), labelled for screen readers, and readable in light and dark.
 
-## Resume editor features (58)
+## Resume editor features (56)
 
 `Instant` = local, no AI, never counts. `AI` = model call, one AI edit.
 
@@ -195,23 +195,20 @@ nothing to run.
 | 49 | Make headings stand out | Bolder / bigger / coloured | `set_element_style group:headings` | Instant | Free |
 | 50 | Reset formatting | Everything / the selected element | `reset_style` | Instant | Free |
 
-### Spelling, consistency & polish (6)
+### Spelling, consistency & polish (4)
 | # | Feature | Asks | Does | Engine | Tier |
 |---|---|---|---|---|---|
 | 51 | **Fix spelling & grammar** | Where: this element / one section / the whole resume | `set_field` / `set_bullet` / `set_item_field` items, wording only (the fact guard applies; names, tools and company names are left alone) | AI | Free (one element or section) · Pro (whole resume) |
 | 52 | Make dates consistent | Format: "Jan 2025" / "01/2025" / "2025" | existing `dates-format` fix | Instant | Free |
 | 53 | Write "Present" one way | Present / Current / Now | existing `dates-present` fix | Instant | Free |
 | 54 | Fix bullet punctuation | Full stops / no full stops | existing `punctuation` fix | Instant | Free |
-| 55 | Change tone | Concise / Technical / Leadership / Academic / Startup | today's `tone` task | AI | Pro |
-| 56 | Review my resume | — | suggestion items, highest impact first | AI | Pro |
-
 ### Job (2)
 | # | Feature | Asks | Does | Engine | Tier |
 |---|---|---|---|---|---|
-| 57 | Tailor to my job | — (needs an analysed job) | today's `tailor` task | AI | Pro |
-| 58 | Write a cover letter from this | — | opens the cover letter studio on *Write my letter* | Instant | Free |
+| 55 | Tailor to my job | — (needs an analysed job) | today's `tailor` task | AI | Pro |
+| 56 | Write a cover letter from this | — | opens the cover letter studio on *Write my letter* | Instant | Free |
 
-**Resume totals:** 58 features. 19 are Instant (unlimited for everyone), 22 are AI and Free, and 17 are AI and Pro
+**Resume totals:** 56 focused features. 20 are Instant (unlimited for everyone), 22 are AI and Free, and 14 are AI and Pro
 (spelling counts once, in the Free group; its whole-resume scope is Pro).
 
 ## Cover letter features (15)
@@ -265,7 +262,7 @@ get 51 of the 73.
 - **Server tests:**
   - A free instruction without a feature is refused (resume and letter).
   - An unknown feature gives 400. So does a choice answer that wasn't offered, or an out-of-range entry or paragraph.
-  - A Pro feature on Free gives 403. At 5 of 5 AI edits Free gets 429 with "no AI edits left"; Pro gets the same at 100.
+  - A Pro feature on Free gives 403. At 5 of 5 AI edits Free gets 429 with "no AI edits left"; Pro gets the same at 30.
   - A failed run gives its edit back.
   - An operation outside the feature's `ops` is rejected and repaired.
 - **Store tests**: the edit count rises atomically, duplicating copies it, and the browser can't set it.
@@ -300,7 +297,7 @@ get 51 of the 73.
 
 - **Writing a whole cover letter in one go (L1) becomes Pro** under the "whole = Pro" rule. Free accounts can still
   write it paragraph by paragraph (L2–L5).
-- **"Review my resume"** and "Anything unnecessary?" become Pro (they are free today).
+- Broad "review" and whole-resume tone rewrites are intentionally not menu features: focused audits and targeted rewrites are safer and more actionable.
 - **Free accounts get far fewer AI calls**: 5 per resume, so 10 across their 2 free resumes, against 20 a day
   today. Instant features soften this: spacing, dates, sections, size and the like don't touch the allowance.
 
