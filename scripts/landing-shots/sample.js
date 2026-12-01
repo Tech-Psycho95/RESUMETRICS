@@ -27,7 +27,7 @@ const draftData = {
 const iso = daysAgo => new Date(Date.now() - daysAgo * 86_400_000).toISOString()
 
 export const sampleResumes = [
-  { id: 'demo-resume-fullstack-0001', name: 'Full stack resume', templateId: 'gengar', data: sampleResumeData, progress: 100, createdAt: iso(20), updatedAt: iso(0) },
+  { id: 'demo-resume-fullstack-0001', name: 'Full stack resume', templateId: 'elegant-resume', data: sampleResumeData, progress: 100, createdAt: iso(20), updatedAt: iso(0) },
   { id: 'demo-resume-frontend-0002', name: 'Frontend internship', templateId: 'onyx', data: draftData, progress: 67, createdAt: iso(40), updatedAt: iso(6) },
   { id: 'demo-resume-product-00003', name: 'Product engineer', templateId: 'kakuna', data: { ...sampleResumeData, headline: 'Product Engineer' }, progress: 83, createdAt: iso(60), updatedAt: iso(12) }
 ]

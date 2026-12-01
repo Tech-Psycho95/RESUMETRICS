@@ -58,6 +58,10 @@ async function shot(name) {
   console.log(`✓ ${name}`)
 }
 const wants = (...names) => !only.size || names.some(name => only.has(name))
+// NIMBUS works from a feature menu: pick a feature, answer its questions, and wait until it stops working.
+const railButton = text => evaluate(`const el = [...document.querySelectorAll('.ai-rail button')].find(node => (node.getAttribute('aria-label') || node.textContent).trim() === ${JSON.stringify(text)} || node.textContent.trim().startsWith(${JSON.stringify(text)})); if (!el) throw new Error('No NIMBUS button: ' + ${JSON.stringify(text)}); el.click()`)
+const railHas = text => `[...document.querySelectorAll('.ai-rail button')].some(node => node.textContent.trim() === ${JSON.stringify(text)})`
+const nimbusIdle = `!${railHas('Stop')}`
 
 try {
   // Dashboard, then the editor with the first resume.
@@ -72,10 +76,11 @@ try {
 
   if (wants('nimbus')) {
     await aiPause()
-    await fill('.ai-rail textarea', 'Make my summary sharper and lead with my strongest result')
-    await click('Send')
-    await waitFor(`!document.querySelector('.ai-rail [aria-busy="true"]') && /summary|Updated|rewrote|Done/i.test(document.querySelector('.ai-rail').innerText.split('strongest result')[1] ?? '')`, 'NIMBUS reply', 90_000)
+    // "Review my resume": a list of changes, each with an arrow to preview and apply it.
+    await railButton('Review my resume')
+    await waitFor(`${nimbusIdle} && ${railHas('Done')}`, 'NIMBUS review', 120_000)
     await shot('nimbus')
+    await railButton('Done')
   }
 
   if (wants('tailor', 'tailor-keywords')) {
@@ -99,8 +104,18 @@ try {
     // A short post: the letter prompt plus the full post would pass the free Groq tier's 8,000 tokens a minute.
     await evaluate(`const box = [...document.querySelectorAll('textarea')].find(t => t.placeholder.startsWith('Paste the job post')); Object.getOwnPropertyDescriptor(HTMLTextAreaElement.prototype, 'value').set.call(box, ${JSON.stringify(LETTER_JOB)}); box.dispatchEvent(new Event('input', { bubbles: true }))`)
     await aiPause()
-    await click('Write my cover letter')
-    await waitFor(`/Letter guide\\s*[1-9]\\d* of \\d+ checks/.test(document.querySelector('.ai-rail').innerText)`, 'cover letter', 150_000)
+    // "Write my letter": role from the job post, a reason to join, lead with experience, confident tone.
+    await railButton('Write my letter')
+    await waitFor(`document.querySelector('.ai-rail').innerText.includes('Which role and company?')`, 'letter questions')
+    await railButton('Skip')
+    await waitFor(`document.querySelector('.ai-rail').innerText.includes('What drew you to this company?')`, 'reason question')
+    await fill('.ai-rail input, .ai-rail textarea', 'Their billing tools for small merchants, close to the billing service I rebuilt at Northwind')
+    await railButton('Send answer')
+    await waitFor(railHas('My experience'), 'lead question')
+    await railButton('My experience')
+    await waitFor(railHas('Confident'), 'tone question')
+    await railButton('Confident')
+    await waitFor(`${nimbusIdle} && ${railHas('Undo')}`, 'cover letter', 150_000)
     await sleep(1500)
     await shot('letter')
   }

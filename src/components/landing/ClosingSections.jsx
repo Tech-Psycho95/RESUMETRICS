@@ -3,17 +3,12 @@ import BrandLogo from '../BrandLogo.jsx'
 import LandingIcon from './LandingIcon.jsx'
 import { BRAND } from '../../../shared/brand.js'
 
+// The closing line: just the name and the promise. Signing up stays in the nav and the hero.
 export function BigCta() {
-  const navigate = useNavigate()
   return <section className="lp-bigcta" data-cine aria-labelledby="lp-bigcta-title">
     <div className="lp-bigcta-box">
       <div className="lp-bigcta-orbs" aria-hidden="true"><i /><i /><i /></div>
-      <h2 id="lp-bigcta-title">The right resume, <span>on both sides of the hire.</span></h2>
-      <p>Looking for a job? Start with your old resume, your LinkedIn profile or a blank page; your first two resumes are free. Hiring? Open the HR portal and try the demo workspace.</p>
-      <div className="lp-bigcta-actions">
-        <button type="button" className="lp-btn lp-btn-ink lp-btn-lg" onClick={() => navigate('/login')}>Start free</button>
-        <a className="lp-btn lp-btn-outline lp-btn-lg" href="/hr/login">I’m hiring</a>
-      </div>
+      <h2 id="lp-bigcta-title"><BrandLogo className="lp-bigcta-logo" /><span>The right resume.</span></h2>
     </div>
   </section>
 }

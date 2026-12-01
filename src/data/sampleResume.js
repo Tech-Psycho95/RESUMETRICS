@@ -61,8 +61,8 @@ export const landingResumeData = {
   ],
   skills: {
     languages: ['JavaScript', 'TypeScript', 'Python', 'SQL'],
-    frontend: ['React', 'Next.js', 'HTML', 'CSS', 'Tailwind CSS'],
-    backend: ['Node.js', 'Express.js', 'REST APIs'],
+    Frontend: ['React', 'Next.js', 'HTML', 'CSS', 'Tailwind CSS'],
+    Backend: ['Node.js', 'Express.js', 'REST APIs'],
     databases: ['PostgreSQL', 'MongoDB', 'Redis'],
     tools: ['Git', 'Docker', 'AWS', 'Figma']
   },
