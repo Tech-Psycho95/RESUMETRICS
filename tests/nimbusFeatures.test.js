@@ -33,7 +33,7 @@ const resume = () => ({
 const ctx = (extra = {}) => ({ resumeData: resume(), sections: {}, ...extra })
 
 // ---- Catalogue shape ----
-assert.equal(RESUME_FEATURES.length, 58, 'the resume menu has the 58 planned features')
+assert.equal(RESUME_FEATURES.length, 56, 'the resume menu has the 56 focused features')
 assert.equal(LETTER_FEATURES.length, 15, 'the letter menu has the 15 planned features')
 for (const [features, categories, ops] of [[RESUME_FEATURES, RESUME_CATEGORIES, RESUME_OPS], [LETTER_FEATURES, LETTER_CATEGORIES, LETTER_OPERATIONS]]) {
   const ids = new Set()
@@ -58,7 +58,7 @@ for (const [features, categories, ops] of [[RESUME_FEATURES, RESUME_CATEGORIES, 
 }
 const counts = features => ({ local: features.filter(f => f.engine === 'local').length, free: features.filter(f => f.engine === 'ai' && f.tier === 'free').length, pro: features.filter(f => f.tier === 'pro').length })
 // "Fix tense" runs on the editor's own tense check, so it is Instant (the plan had it as AI Pro).
-assert.deepEqual(counts(RESUME_FEATURES), { local: 20, free: 22, pro: 16 })
+assert.deepEqual(counts(RESUME_FEATURES), { local: 20, free: 22, pro: 14 })
 assert.deepEqual(counts(LETTER_FEATURES), { local: 4, free: 6, pro: 5 })
 
 // ---- Availability and choices ----

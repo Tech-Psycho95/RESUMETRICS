@@ -28,7 +28,7 @@ import { scanFromEvidence } from './db/evidenceState.js'
 import { skillsAddedSince } from '../shared/githubEvidenceMath.js'
 import { projectsFor, setCachedProjects } from './db/projectsCache.js'
 import ProfilePhotoControls from './components/ProfilePhotoControls.jsx'
-import { createResumePresentation, getResumeTemplate, resolveResumePresentation, resumeTemplates } from './config/resumeTemplates.js'
+import { createResumePresentation, getResumeTemplate, isAtsFriendlyTemplate, resolveResumePresentation, resumeTemplates } from './config/resumeTemplates.js'
 import { templatePreviewResumeData } from './data/templatePreviewData.js'
 import { createBlankResumeData } from './data/resumeData.js'
 import { applyResumeEditPlan } from './utils/applyResumeEditPlan.js'
@@ -776,7 +776,7 @@ function SettingsPage() {
 }
 
 // Help & support. Every answer describes what the app does today; numbers come from shared/plans.js and
-// shared/hrPlans.js where they can, and the rest (24 templates, 131 fonts, 58 NIMBUS features) from the template
+// shared/hrPlans.js where they can, and the rest (24 templates, 131 fonts, 56 focused NIMBUS features) from the template
 // registry, src/fonts/fontCatalogue.json and shared/nimbusFeatures.js, so keep them in step when those change.
 const rupees = amount => `₹${amount.toLocaleString('en-IN')}`
 
@@ -809,9 +809,9 @@ const helpArticles = [
   { topic: 'editing', question: 'How are links shown on my resume?', answer: `Each link shows as the name of the site it leads to, such as LinkedIn, Behance, GitHub or a portfolio site, so the page stays tidy. When ${BRAND.name} does not recognise a site, the link shows its address and the Format panel asks you to name it. You can rename any link there too.` },
   { topic: 'editing', question: 'Can I make one panel bigger?', answer: 'Yes. Double-click blank space in NIMBUS or in the Format panel to widen it beside your resume and close the other side. Double-click blank space on the resume to show it alone, larger. Double-click blank space again, press Esc or choose Show all panels to bring all three back.' },
   { topic: 'editing', question: 'Can I add a profile photo?', answer: 'Yes, on templates that support a photo. Upload a JPEG image from the editor, then adjust its position and size.' },
-  { topic: 'nimbus', question: 'What can NIMBUS do?', answer: 'NIMBUS sits beside your resume and your cover letter. Open its menu and pick one of 58 resume features, grouped under Summary & header, Bullets, Entries, Skills, Sections, Design, Polish and Job, or search for one by name; the cover letter has its own list. Answer its one or two questions and it does the job on the page. Suggestion lists show an arrow in front of each change: hover to preview it, press to apply it. Every finished task is kept under Executed with your answers, and Undo takes back NIMBUS’s last change. It never invents facts: anything it needs from you, it asks.' },
+  { topic: 'nimbus', question: 'What can NIMBUS do?', answer: 'NIMBUS sits beside your resume and your cover letter. Open its menu and pick one of 56 focused resume features, grouped under Summary & header, Bullets, Entries, Skills, Sections, Design, Polish and Job, or search for one by name; the cover letter has its own list. Answer its one or two questions and it does the job on the page. Suggestion lists show an arrow in front of each change: hover to preview it, press to apply it. Every finished task is kept under Executed with your answers, and Undo takes back NIMBUS’s last change. It never invents facts: anything it needs from you, it asks.' },
   { topic: 'nimbus', question: 'How many AI edits do I get?', answer: `Features marked Instant run without AI and never count. Any other feature uses one AI edit each time it runs and brings back a result. Each resume has ${AI_EDITS_PER_RESUME.free} AI edits on Free and ${AI_EDITS_PER_RESUME.pro} on Pro, and its cover letter shares that count. NIMBUS shows how many are left, and a duplicated resume keeps the count of the one it came from.` },
-  { topic: 'nimbus', question: 'Which NIMBUS features need Pro?', answer: 'Free accounts get every Instant feature and most AI features. Pro adds 16 resume features, such as Tailor to my job, Review my resume, Cut to one page, Change tone, Add numbers to my bullets and Strengthen all bullets, plus 5 for cover letters. Pro features show in the menu either way, so you can see what they do.' },
+  { topic: 'nimbus', question: 'Which NIMBUS features need Pro?', answer: 'Free accounts get every Instant feature and most focused AI features. Pro adds the whole-resume tools that need broader judgment, such as Tailor to my job, Cut to one page, Add numbers to my bullets and Strengthen all bullets, plus whole-letter writing. Pro features show in the menu so you can see what they do.' },
   { topic: 'nimbus', question: 'Can NIMBUS add a job or project from text I paste?', answer: 'Yes. Choose Add an experience or Add a project and paste the description. NIMBUS turns it into a new entry in the right section, and brings the section back if you had removed it. It keeps the entry short: a one-line description, two or three bullets and only the main tools. It never adds a second copy of an entry you already have, and it leaves out links you did not give it.' },
   { topic: 'nimbus', question: 'How do I add a cover letter to my resume?', steps: ['Open Cover letters from the sidebar and pick a saved resume, or press Cover letter on the bar under NIMBUS in the editor.', 'Paste the job post under Details, then pick Write my letter (or one paragraph at a time) in NIMBUS, or type it on the page.', 'Upload a photo of your signature under Format, then press Add to resume. The letter becomes page 1 and is included when you export.'] },
   { topic: 'jobs', question: 'How do I tailor my resume to a job?', steps: ['Job tailoring is part of Pro. Open it under Career tools in the sidebar and pick a saved resume.', 'Paste the job description or attach the posting, then press Score my resume.', 'Go through the fixes one at a time: each shows what will change and how many points it adds. Press Apply change to put it on your resume, or Skip it. Undo takes back any fix you applied.', 'Ideas only you can add lists changes that need facts we don’t have. They are never applied for you; you can answer them with NIMBUS.'] },
@@ -900,8 +900,9 @@ function HelpPage() {
 }
 
 const templateGroups = [
-  ['single-column', 'Single-column', 'One clean column, read top to bottom. The safest choice for applicant tracking systems and long careers.'],
-  ['two-column', 'Two-column', 'A main column with a sidebar for skills and extras. Fits more on a page and gives the design more character.']
+  ['ats-friendly', 'ATS-friendly', 'The safest choices for applicant tracking systems: one text flow, standard structure and no visual sidebar.', template => isAtsFriendlyTemplate(template)],
+  ['single-column', 'Other single-column', 'One clean column, read top to bottom. Good for applications where parsing matters.', template => template.layout === 'single-column' && !isAtsFriendlyTemplate(template)],
+  ['two-column', 'Two-column', 'A main column with a sidebar or margin grid. Fits more on a page, but can be harder for an ATS to read.', template => template.layout === 'two-column']
 ]
 const TEMPLATE_PAGE_WIDTH = 794
 
@@ -938,7 +939,7 @@ function TemplatePreviewDialog({ template, previewData = templatePreviewResumeDa
       </div>
       <div className="template-preview-info">
         <button className="template-preview-close" type="button" onClick={onClose} aria-label="Close preview">×</button>
-        <span className="template-preview-layout">{template.layout === 'two-column' ? 'Two-column' : 'Single-column'}</span>
+        <span className="template-preview-layout">{isAtsFriendlyTemplate(template) ? 'ATS-friendly · Single-column' : template.layout === 'two-column' ? 'Two-column' : 'Single-column'}</span>
         <h2 id="template-preview-title">{template.name}</h2>
         <p>{template.summary}</p>
         <span className="template-gallery-tags">{(template.tags ?? []).filter(tag => !/^(single|two)-column$/i.test(tag)).map(tag => <i key={tag}>{tag}</i>)}</span>
@@ -971,8 +972,8 @@ function TemplateGallery({ title = 'Templates', subtitle, previewData = template
   return <>
     <header className="page-header templates-page-header"><div>{onBack && <button className="editor-back-button" type="button" onClick={onBack}><span aria-hidden="true">←</span> {backLabel}</button>}<h1>{title}</h1><p className="dashboard-subtitle">{subtitle ?? 'Pick a design to start building. You can change colours and fonts in the editor, and switch templates at any time.'}</p></div></header>
     <div className="templates-gallery" ref={galleryRef} style={{ '--gallery-scale': previewScale }}>
-      {templateGroups.map(([layout, title, description]) => {
-        const templates = resumeTemplates.filter(template => template.layout === layout)
+      {templateGroups.map(([layout, title, description, matches]) => {
+        const templates = resumeTemplates.filter(matches).sort((a, b) => Number(isAtsFriendlyTemplate(b)) - Number(isAtsFriendlyTemplate(a)))
         return <section className="templates-group" key={layout} aria-labelledby={`templates-${layout}`}>
           <div className="templates-group-heading">
             <h2 id={`templates-${layout}`}>{title} <span>{templates.length}</span></h2>
@@ -988,7 +989,7 @@ function TemplateGallery({ title = 'Templates', subtitle, previewData = template
                   </span>
                 </span>
                 <span className="template-gallery-info">
-                  <b>{template.name}</b>
+                  <b>{template.name}{isAtsFriendlyTemplate(template) && <i className="template-ats-badge">ATS-friendly</i>}</b>
                   <small>{template.description}</small>
                   <span className="template-gallery-tags">{(template.tags ?? []).filter(tag => !/^(single|two)-column$/i.test(tag)).slice(0, 3).map(tag => <i key={tag}>{tag}</i>)}</span>
                   <span className="template-gallery-source">{template.collection === 'reactive-resume' ? 'Reactive Resume' : template.collection === 'latex' ? 'LaTeX classic' : `${BRAND.name} classic`}</span>
@@ -1154,7 +1155,16 @@ function MainPage() {
   }, [atsBaseline, resumeData, uploadedFileName, parseMetadata])
   const exportBefore = atsBaseline?.fileName === uploadedFileName ? atsBaseline?.scan ?? null : null
   const draftScan = useMemo(() => exportReviewOpen && resumeData
-    ? scanDraftResume(resumeData, { template: selectedTemplate, presentation: resumePresentation, fontFamily, fontColor, useGlobalTextColor, globalFontSize, text: exportText })
+    ? scanDraftResume(resumeData, {
+      template: selectedTemplate,
+      presentation: resumePresentation,
+      fontFamily,
+      fontColor,
+      useGlobalTextColor,
+      globalFontSize,
+      pages: document.querySelectorAll('.studio-canvas .resume-page-document .resume-page-frame').length || null,
+      text: exportText
+    })
     : null, [exportReviewOpen, resumeData, selectedTemplate, resumePresentation, fontFamily, fontColor, useGlobalTextColor, globalFontSize, exportText])
   const resumeElementRegistry = useMemo(() => buildResumeElementRegistry(resumeData ?? {}, resumePresentation), [resumeData, resumePresentation])
   const selectedElementDefinition = selectedResumeElement ? resumeElementRegistry.get(selectedResumeElement.id) : null
@@ -1648,7 +1658,7 @@ function MainPage() {
   }
 
   // Renders an A4-sized copy of the resume for the print dialog, so the PDF matches the design exactly.
-  const printResume = () => new Promise(resolve => {
+  const printResume = () => new Promise((resolve, reject) => {
     const previousTitle = document.title
     const finish = () => {
       window.removeEventListener('afterprint', finish)
@@ -1659,6 +1669,14 @@ function MainPage() {
     setPrinting(true)
     // Wait for the print copy to paginate and its fonts to load before opening the dialog.
     const open = () => requestAnimationFrame(() => requestAnimationFrame(() => {
+      const printRoot = document.querySelector('.print-root')
+      const frames = [...document.querySelectorAll('.print-root .resume-page-frame')]
+      const textLength = printRoot?.textContent?.replace(/\s+/g, '').length ?? 0
+      if (!printRoot || !frames.length || textLength < 80 || frames.some(frame => frame.textContent?.replace(/\s+/g, '').length < 8)) {
+        setPrinting(false)
+        reject(new Error('The print copy did not contain readable resume text. The PDF was not opened; try again or export TXT while this is fixed.'))
+        return
+      }
       document.title = resumeName || 'Resume'
       window.addEventListener('afterprint', finish)
       window.print()

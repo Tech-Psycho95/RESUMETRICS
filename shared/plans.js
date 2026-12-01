@@ -14,7 +14,7 @@ export const COUNTED_DELETE_PERCENT = 75
  * NIMBUS AI edits per resume (its cover letter shares the count). One feature run that reaches the AI and comes back
  * with a result is one edit; Instant features never count. See shared/nimbusFeatures.js and docs/nimbus-features-plan.md.
  */
-export const AI_EDITS_PER_RESUME = Object.freeze({ free: 5, pro: 100 })
+export const AI_EDITS_PER_RESUME = Object.freeze({ free: 5, pro: 30 })
 export const aiEditLimit = pro => pro ? AI_EDITS_PER_RESUME.pro : AI_EDITS_PER_RESUME.free
 
 export const PRO_FEATURES = Object.freeze({

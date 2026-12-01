@@ -41,7 +41,7 @@ try {
   assert.equal(await usedOn('free'), 0)
 
   // Pro features (and Pro answers, like spelling for the whole resume) need Pro.
-  assert.equal((await call('free', { feature: 'review' })).status, 403)
+  assert.equal((await call('free', { feature: 'trim' })).status, 403)
   assert.equal((await call('free', { feature: 'spelling', answers: { scope: 'whole' } })).status, 403)
 
   // A result counts one AI edit and streams its task id first.
@@ -71,13 +71,10 @@ try {
   assert.equal((await call('free', { taskId, followUp: { kind: 'item', itemId: 'nope' } })).status, 400)
 
   // A Pro suggestion list counts once; carrying out one of its suggestions is part of the same task.
-  const reviewed = await call('pro', { feature: 'review' })
+  const reviewed = await call('pro', { feature: 'trim' })
   const items = reviewed.events.find(event => event.type === 'items').items
   assert.equal(reviewed.done.usage.used, 1)
-  const deferred = items.find(item => item.instruction)
-  const carried = await call('pro', { taskId: reviewed.events[0].taskId, followUp: { kind: 'item', itemId: deferred.id } })
-  assert.equal(carried.status, 200)
-  assert.equal(carried.done.usage, undefined, 'a follow-up of a counted task takes no edit')
+  assert.ok(items.every(item => item.operations?.length), 'trim suggestions must be ready to preview and apply')
   assert.equal(await usedOn('pro'), 1)
 
   // Letters use the same mechanics and share the resume's count.
