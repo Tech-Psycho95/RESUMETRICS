@@ -376,6 +376,33 @@ export function createHrRouter({
     }
   })
 
+  // The uploaded file itself, sent right after the resume is read so HR can open it as the candidate sent it.
+  const FILE_TYPES = { 'application/pdf': 'application/pdf', 'application/vnd.openxmlformats-officedocument.wordprocessingml.document': 'application/vnd.openxmlformats-officedocument.wordprocessingml.document', 'text/plain': 'text/plain; charset=utf-8' }
+  const fileBody = express.raw({ limit: '800kb', type: () => true })
+  router.put('/openings/:openingId/candidates/:candidateId/file', fileBody, async (request, response) => {
+    const type = String(request.headers['content-type'] ?? '').split(';')[0].trim().toLowerCase()
+    if (!FILE_TYPES[type] || !Buffer.isBuffer(request.body) || !request.body.length) return response.status(400).json({ ok: false, code: 'invalid', error: 'Send the resume as a PDF, DOCX or TXT file.' })
+    try {
+      await store.saveCandidateFile(request.hrUser.id, request.params.openingId, request.params.candidateId, { bytes: request.body, type, name: String(request.headers['x-file-name'] ?? '').slice(0, 160) })
+      return response.json({ ok: true })
+    } catch (error) {
+      return fail(response, error, 'Could not keep the original file')
+    }
+  })
+
+  router.get('/openings/:openingId/candidates/:candidateId/file', async (request, response) => {
+    try {
+      const file = await store.getCandidateFile(request.hrUser.id, request.params.openingId, request.params.candidateId)
+      if (!file) return response.status(404).json({ ok: false, code: 'no_file', error: 'The original file was not kept for this resume.' })
+      response.set('Content-Type', FILE_TYPES[file.type] ?? 'application/octet-stream')
+      response.set('Content-Disposition', 'inline')
+      response.set('X-Content-Type-Options', 'nosniff')
+      return response.send(file.bytes)
+    } catch (error) {
+      return fail(response, error, 'Could not open the original file')
+    }
+  })
+
   // Several resumes at once: { ids, action: 'shortlist' | 'reject' | 'reset' | 'remove', reason? }.
   router.post('/openings/:openingId/candidates/bulk', small, async (request, response) => {
     const { ids, action, reason } = request.body ?? {}

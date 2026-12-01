@@ -794,3 +794,14 @@
 .hr-mail-meta { display: grid; justify-items: end; gap: 4px; flex: none; color: var(--hr-muted); font-size: 12px; }
 .hr-mail-demo { font-size: 11px; font-weight: 650; padding: 1px 8px; border-radius: 999px; background: var(--hr-fair-soft); color: #7a3e06; white-space: nowrap; }
 .hr-mail-text { margin: 0; padding: 10px 12px 12px; white-space: pre-wrap; font: inherit; font-size: 13px; line-height: 1.6; color: var(--hr-ink-2); max-height: 320px; overflow-y: auto; }
+
+/* Opens the candidate's original file in a new tab. */
+.hr-col-file { width: 64px; text-align: center; }
+.hr-icon-btn { display: inline-grid; place-items: center; width: 34px; height: 34px; border: 1px solid var(--hr-line, rgba(127,127,127,.35)); border-radius: 8px; background: transparent; color: var(--hr-accent, currentColor); cursor: pointer; }
+.hr-icon-btn:hover, .hr-icon-btn:focus-visible { background: color-mix(in srgb, var(--hr-accent, currentColor) 14%, transparent); }
+@media (max-width: 700px) {
+  /* The Resume column is now last, so the cards' hidden/visible cells shift by one. */
+  .hr-table--ranked td:nth-last-child(4), .hr-table--ranked td:nth-last-child(3) { display: none; }
+  .hr-table--ranked td:nth-last-child(2) { display: block; grid-column: 3 / 5; }
+  .hr-table--ranked td.hr-col-file { display: block; grid-column: 3 / 5; justify-self: end; width: auto; }
+}
