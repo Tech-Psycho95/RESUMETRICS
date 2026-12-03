@@ -92,7 +92,8 @@ export function structureFor(selection, resumeData, sectionSettings = {}) {
     const id = heading[1]
     if (!CONFIGURABLE_SECTIONS.includes(id)) return null
     const additions = sectionAdditions(resumeData, id)
-    return { crumb: sectionName(settings, id), removals: [sectionRemoval(resumeData, settings, id)], additions, additionsLabel: id === 'skills' ? 'Add a skill group' : '' }
+    const rename = { section: id, value: settings.titles?.[id] ?? '', placeholder: sectionLabels[id] }
+    return { crumb: sectionName(settings, id), rename, removals: [sectionRemoval(resumeData, settings, id)], additions, additionsLabel: id === 'skills' ? 'Add a skill group' : '' }
   }
 
   const path = selection.path
@@ -208,6 +209,14 @@ export function applyStructureAction(resumeData, sectionSettings, action) {
   const next = structuredClone(resumeData)
   let settings = normalizeSectionSettings(sectionSettings)
   const done = (extra = {}) => ({ resumeData: next, sectionSettings: settings, pending: [], cleared: [], select: null, message: '', ...extra })
+
+  // An empty name gives the section its usual heading back.
+  if (action.type === 'rename_section') {
+    if (!CONFIGURABLE_SECTIONS.includes(action.section)) return null
+    const titles = { ...(settings.titles ?? {}), [action.section]: String(action.title ?? '').trim() }
+    settings = normalizeSectionSettings({ ...settings, titles })
+    return done()
+  }
 
   if (action.type === 'clear_field') {
     const parts = action.path.split('.')

@@ -1966,7 +1966,7 @@ function MainPage() {
     if (result.message) structureNoticeTimerRef.current = window.setTimeout(() => setStructureNotice(null), 8000)
     // A removed entry or section is gone, so the panel goes back to the whole resume; a new link keeps the project
     // selected, and a removed part of an entry moves the selection to that entry's title.
-    if (!result.select) { if (action.type !== 'add_link') setSelectedResumeElement(null); return }
+    if (!result.select) { if (action.type !== 'add_link' && action.type !== 'rename_section') setSelectedResumeElement(null); return }
     // Select the new part and put the cursor in the panel's Text box. Typing over a whole placeholder on the page
     // would make the browser delete the placeholder's element along with its link to the field.
     // Timers, not animation frames: they still run when the tab is in the background.

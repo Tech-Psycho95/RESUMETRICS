@@ -130,3 +130,14 @@ result = applyStructureAction(resume(), { hidden: { skills: true } }, { type: 'a
 assert.deepEqual(result.sectionSettings, {}, 'skills with content just comes back')
 
 console.log('resumeStructure tests passed')
+
+// Renaming a section from its heading; an empty name gives the usual heading back.
+{
+  const { applyStructureAction, structureFor } = await import('../src/editor/resumeStructure.js')
+  const data = { experience: [{ role: 'Teacher', bullets: [] }] }
+  assert.equal(structureFor({ id: 'section.experience.heading' }, data).rename.section, 'experience')
+  const renamed = applyStructureAction(data, {}, { type: 'rename_section', section: 'experience', title: 'Work history' })
+  assert.equal(renamed.sectionSettings.titles.experience, 'Work history')
+  assert.equal(applyStructureAction(data, renamed.sectionSettings, { type: 'rename_section', section: 'experience', title: ' ' }).sectionSettings.titles?.experience, undefined)
+  console.log('section rename: ok')
+}

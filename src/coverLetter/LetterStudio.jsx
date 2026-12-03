@@ -307,6 +307,11 @@ export default function LetterStudio({
     textColor={letter.presentation.textColor} accentColor={letter.presentation.accentColor || pres.accentColor || accentDefault} paper={paperColor} />
   const paperControls = <section className="fp-group">
     <h3>Page</h3>
+    <div className="fp-field is-wide"><span className="fp-label">Paragraph spacing</span>
+      <div className="fp-segmented" role="group" aria-label="Paragraph spacing">
+        {[['compact', 'Tight'], ['standard', 'Standard'], ['spacious', 'Roomy']].map(([id, label]) => <button key={id} type="button" className={(letter.presentation.spacing ?? 'standard') === id ? 'is-active' : ''} aria-pressed={(letter.presentation.spacing ?? 'standard') === id} onClick={() => setPresentation({ spacing: id })}>{label}</button>)}
+      </div>
+    </div>
     <div className="fp-field is-wide"><span className="fp-label">Paper colour</span>
       <div className="fp-segmented" role="group" aria-label="Paper colour">
         {PAPER_OPTIONS.map(option => <button key={option.id} type="button" className={letter.presentation.paper === option.id ? 'is-active' : ''} aria-pressed={letter.presentation.paper === option.id} onClick={() => setPresentation({ paper: option.id })}>{option.label}</button>)}

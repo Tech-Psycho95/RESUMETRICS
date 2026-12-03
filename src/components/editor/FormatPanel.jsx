@@ -199,6 +199,10 @@ export default function FormatPanel({
   }
 
   const setStyle = changes => onStyle(elementId, changes)
+  // A styled section heading can pass its look to every heading.
+  const isHeading = /^section.[^.]+.heading$/.test(elementId ?? '') && Object.keys(override).length > 0
+  const styleAllHeadings = () => new Set([...document.querySelectorAll(`${documentSelector} [data-resume-element-id^="section."][data-resume-element-id$=".heading"]`)]
+    .map(node => node.dataset.resumeElementId)).forEach(id => onStyle(id, override))
   const effective = key => override[key] ?? computed?.[key]
   const fontForWeights = findFont(override.fontFamily || fontFamily || templateFontFamily)
   const weights = fontForWeights?.weights ?? FALLBACK_WEIGHTS
@@ -237,6 +241,7 @@ export default function FormatPanel({
     </header>
 
     {structureSlot}
+    {isHeading && <button type="button" className="btn btn-secondary btn-sm" onClick={styleAllHeadings}>Apply this style to all headings</button>}
 
     {customPanel}
 

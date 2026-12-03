@@ -182,7 +182,9 @@ export function resumeChecks(resume = {}, { sections = {}, pages = null } = {}) 
       ...(tool ? { tool } : finding.operations?.length ? { operations: finding.operations } : { show: finding.target === 'contact' ? 'email' : finding.target })
     }
   })
-  const all = [...lint, ...orderChecks(resume, sections), ...linkChecks(resume), ...duplicateBulletChecks(rows), ...skillChecks(resume), ...personalChecks(resume), ...wordingChecks(resume, rows)]
+  // Running onto a second page: tighten spacing and size (never below 9pt).
+  const fit = pages > 1 && !lint.some(check => check.id === 'one-page') ? [{ id: 'one-page', title: `The resume runs to ${pages} pages`, detail: 'Tightens spacing and size, never below 9pt.', impact: 'low', operations: [{ type: 'fit_one_page' }] }] : []
+  const all = [...lint, ...fit, ...orderChecks(resume, sections), ...linkChecks(resume), ...duplicateBulletChecks(rows), ...skillChecks(resume), ...personalChecks(resume), ...wordingChecks(resume, rows)]
   const rank = { high: 0, medium: 1, low: 2 }
   return all.sort((a, b) => rank[a.impact] - rank[b.impact])
 }
