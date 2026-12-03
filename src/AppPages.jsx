@@ -11,6 +11,7 @@ import ResumeStartOptions, { FileTypeIcon } from './components/ResumeStartOption
 import ResumeExtractionReview from './components/ResumeExtractionReview.jsx'
 import NimbusChat from './components/nimbus/NimbusChat.jsx'
 import EditorShell from './components/editor/EditorShell.jsx'
+import SpellingLayer from './spelling/SpellingLayer.jsx'
 import FormatPanel from './components/editor/FormatPanel.jsx'
 import StructurePanel from './components/editor/StructurePanel.jsx'
 import { addableSections, applyStructureAction, ENTRY_SECTIONS, structureFor } from './editor/resumeStructure.js'
@@ -2493,6 +2494,7 @@ function MainPage() {
       {topBar}
       {hiddenInputs}
       <EditorShell left={aiRail} centre={resumeCanvas} right={formatPanel} leftLabel="AI tools" rightLabel="Format" />
+      <SpellingLayer root=".studio-canvas" resumeData={resumeData} onFix={handleManualResumeEdit} />
     </div>
     {dialogs}
   </Shell>

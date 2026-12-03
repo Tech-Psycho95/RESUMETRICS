@@ -6,6 +6,7 @@ import AiRail from '../components/editor/AiRail.jsx'
 import NimbusChat from '../components/nimbus/NimbusChat.jsx'
 import CoverLetterPage, { letterPresentationOf } from './CoverLetterPage.jsx'
 import LetterDetails from './LetterDetails.jsx'
+import SpellingLayer from '../spelling/SpellingLayer.jsx'
 import LetterGuide from './LetterGuide.jsx'
 import SignatureControls from './SignatureControls.jsx'
 import { importSignature, renderSignature } from './signature.js'
@@ -411,6 +412,7 @@ export default function LetterStudio({
     <input ref={sigInputRef} className="upload-input" type="file" accept="image/png,image/jpeg,image/webp,.png,.jpg,.jpeg,.webp" aria-label="Choose a signature image" onChange={onSignatureFile} />
     {notice && <p className="form-error letter-notice" role="alert">{notice} <button type="button" className="btn btn-link" onClick={() => setNotice('')}>Dismiss</button></p>}
     <EditorShell left={left} centre={canvas} right={right} leftLabel="NIMBUS" rightLabel="Details" centreLabel="Letter" />
+    <SpellingLayer root=".letter-canvas" resumeData={resumeData} onFix={handleEdit} />
     {printing && createPortal(<div className="print-root letter-print-root" aria-hidden="true"><LetterPrintPage template={template} resumeData={resumeData} letter={letter} presentation={presentation} /></div>, document.body)}
   </div>
 }

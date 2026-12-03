@@ -11,6 +11,7 @@ import '../src/ai-assistant.css'
 import '../src/editor-studio.css'
 import '../src/print.css'
 import EditorShell from '../src/components/editor/EditorShell.jsx'
+import SpellingLayer from '../src/spelling/SpellingLayer.jsx'
 import FormatPanel from '../src/components/editor/FormatPanel.jsx'
 import AiRail, { RailDocks } from '../src/components/editor/AiRail.jsx'
 import '../src/job-tailoring.css'
@@ -51,7 +52,7 @@ const setPath = (source, path, value) => {
 
 function EditorCheck() {
   const Template = template.component
-  const [resumeData, setResumeData] = useState(() => ensureResumeElementIds(templatePreviewResumeData))
+  const [resumeData, setResumeData] = useState(() => ensureResumeElementIds(new URLSearchParams(window.location.search).get('typos') ? { ...templatePreviewResumeData, summary: 'Enginer who recieved the team award for maintaning the the payment service.' } : templatePreviewResumeData))
   const [presentation, setPresentation] = useState({ template: template.id })
   const [selection, setSelection] = useState(null)
   const [fontFamily, setFontFamily] = useState(null)
@@ -178,6 +179,7 @@ function EditorCheck() {
         accentColor={presentation.accentColor} templateAccent={template.defaultTheme.accentColor} onAccentColor={color => setPresentation(current => ({ ...current, accentColor: color }))}
         photo={presentation.photo} supportsPhoto={false} onResetAll={() => { apply([{ type: 'clear_style', target: '*' }]); setFontFamily(null); setBaseSize(null); setTextColor(null) }} />}
     />
+    <SpellingLayer root=".studio-canvas" resumeData={resumeData} onFix={({ path, value }) => setResumeData(current => setPath(current, path, value))} />
   </div></main>
     {/* ?print=1 mounts the same A4 print copy MainPage renders for "Export → PDF". */}
     {new URLSearchParams(window.location.search).get('print') && createPortal(<div className="print-root"><Template resumeData={resumeData} presentation={resolved} editorStyle={editorStyle} useGlobalTextColor={Boolean(textColor)} readOnly pageWidthOverride={794} /></div>, document.body)}

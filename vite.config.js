@@ -14,6 +14,8 @@ export default defineConfig({
   plugins: [react(), tailwindcss()],
   // pdf.js loads its worker as an ES module (new Worker(url, { type: 'module' })).
   worker: { format: 'es' },
+  // Harper finds its WebAssembly file next to its own module, which pre-bundling would move.
+  optimizeDeps: { exclude: ['harper.js'] },
   server: {
     headers: securityHeaders,
     proxy: {

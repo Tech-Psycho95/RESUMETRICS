@@ -13,6 +13,12 @@ Their layouts, names and descriptions are recreated for the Resumetrics editor i
 Reactive Resume is distributed under the MIT License. The copyright and license
 text is preserved in `licenses/REACTIVE_RESUME_MIT.txt`.
 
+## Harper
+
+Spelling and grammar underlines in the editor use `harper.js` 3.2.0 from
+https://github.com/Automattic/harper, released under the Apache License 2.0
+(`licenses/HARPER_APACHE_2.0.txt`).
+
 ## Simple Icons
 
 Brand logos in the Links section come from the `simple-icons` package
