@@ -43,3 +43,20 @@ const designer = sourceTextOf({ summary: 'Graphic designer making posters in Ado
 assert.deepEqual(kinds('Designed award-winning posters in Illustrator', designer), ['claim:award-winning'])
 assert.deepEqual(kinds('Posters designed in Adobe Illustrator', designer), [])
 console.log('factGuard careers: all checks passed')
+
+// Results tacked on by the model are claims; the person's own results pass.
+const notes = sourceTextOf('Catalogued 300 books and ran the Saturday reading hour')
+assert.match(kinds('Catalogued 300 books, improving inventory accuracy', notes).join(), /^claim:improving/)
+assert.match(kinds('Ran the Saturday reading hour to facilitate learning', notes).join(), /claim:to facilitate/)
+assert.deepEqual(kinds('Catalogued 300 books and ran the Saturday reading hour', notes), [])
+assert.deepEqual(kinds('Redesigned the rota, reducing missed shifts', sourceTextOf('The new rota reduced missed shifts')), [])
+// "Teamwork" in a sentence is ordinary English; as a listed skill it must be the person's.
+assert.deepEqual(kinds('Nurse who values collaboration on a busy ward', nurse), [])
+assert.deepEqual(kinds('Teamwork', nurse, { term: true }), ['skill:Teamwork'])
+console.log('factGuard outcomes: all checks passed')
+
+// Abilities listed in a sentence must be the person's own.
+const ward = sourceTextOf('Staff Nurse. Responsible for patients on the medical ward. Worked on shift handover notes')
+assert.deepEqual(kinds('Skilled in clinical assessment, medication administration and patient handover.', ward), ['claim:clinical assessment', 'claim:medication administration'])
+assert.deepEqual(kinds('Experienced in medical ward patient care and shift handover documentation.', ward), [])
+console.log('factGuard abilities: all checks passed')

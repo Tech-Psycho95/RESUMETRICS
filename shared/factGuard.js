@@ -16,6 +16,8 @@ const LINK = /\b(?:https?:\/\/|www\.)[^\s)]+|\b[\w.+-]+@[\w-]+\.[\w.]+/gi
 
 // "Data modeling" is not a new skill when the resume says "data model": compare word stems, not exact endings.
 const stem = word => word.length > 5 ? word.replace(/(ling|ing|ed|es|s)$/, '') : word
+// Ordinary words in a sentence ("worked with the team"), not claims; listing one as a skill is still checked.
+const PROSE_SKILLS = new Set(['teamwork', 'communication', 'leadership', 'problem solving'])
 const stemsIn = (skill, source) => {
   const words = skill.toLowerCase().split(/[^a-z0-9+#]+/).filter(word => word.length > 1)
   return words.length > 0 && words.every(word => source.includes(stem(word)))
@@ -97,8 +99,33 @@ const CREDENTIALS = [
   ['patent', /\bpatent(?:s|ed)?\b/i]
 ]
 
+// A result tacked onto the end ("…, ensuring accuracy", "…to facilitate handover") is a claim when the person never
+// said it. The pattern list follows mzupan/tech-resume's lint (MIT, THIRD_PARTY_NOTICES.md).
+const OUTCOME_VERBS = 'ensur|improv|increas|enhanc|foster|facilitat|boost|streamlin|reduc|strengthen|maximi[sz]|promot|enabl|driv'
+const OUTCOME_RIDER = new RegExp(`(?:,\\s*(?:thereby\\s+)?(?:${OUTCOME_VERBS})(?:e|es|ed|ing)?|\\bto\\s+(?:${OUTCOME_VERBS})e?|\\b(?:resulting in|leading to))\\b[^.;]*`, 'gi')
+
+// "Skilled in X, Y and Z": each thing claimed must be mostly made of words the person used.
+const ABILITY_LIST = /\b(?:skilled|proficient|experienced|expert|expertise|trained|adept|competent|knowledgeable|knowledge|specialis\w+|specializ\w+)\s+(?:in|with|of)\s+([^.;:]+)/gi
+const GENERIC = new Set('various strong good excellent solid wide range including such all both other related work working skills tasks setting environment their its'.split(' '))
+
+function newAbilities(text, index) {
+  const found = []
+  for (const [, listed] of text.matchAll(ABILITY_LIST)) {
+    for (const item of listed.split(/,|\band\b|&/i)) {
+      const words = (item.match(TOKEN) ?? []).filter(word => word.length > 2 && !SMALL_WORDS.has(word.toLowerCase()) && !GENERIC.has(word.toLowerCase()))
+      const known = words.filter(word => tokenGrounded(word, index)).length
+      if (words.length && known * 2 < words.length) found.push({ kind: 'claim', value: item.trim().slice(0, 80) })
+    }
+  }
+  return found
+}
+
 function newClaims(text, source) {
   const found = []
+  for (const match of text.match(OUTCOME_RIDER) ?? []) {
+    const verb = match.match(new RegExp(`${OUTCOME_VERBS}|resulting|leading`, 'i'))?.[0].toLowerCase()
+    if (verb && !source.includes(verb)) found.push({ kind: 'claim', value: match.replace(/^,\s*/, '').trim().slice(0, 80) })
+  }
   const leads = text.match(LEADS_PEOPLE)
   if (leads && !LEADERSHIP_SOURCE.test(source)) found.push({ kind: 'claim', value: leads[0] })
   for (const [, pattern] of CREDENTIALS) {
@@ -143,7 +170,7 @@ export function findInventedFacts(proposed, source, { term = false, allow = new 
     const inSource = new Set(skillsIn(source).map(skill => skill.toLowerCase()))
     for (const skill of skillsIn(raw)) {
       const key = skill.toLowerCase()
-      if (inSource.has(key) || source.includes(key) || (flexible && stemsIn(skill, source))) continue
+      if (inSource.has(key) || source.includes(key) || (flexible && stemsIn(skill, source)) || (!term && PROSE_SKILLS.has(key))) continue
       invented.push({ kind: 'skill', value: skill })
     }
   }
@@ -158,6 +185,7 @@ export function findInventedFacts(proposed, source, { term = false, allow = new 
   const reported = invented.map(item => item.value.toLowerCase())
   invented.push(...names.filter(item => !reported.some(value => value.includes(item.value.toLowerCase()) || item.value.toLowerCase().includes(value))))
   invented.push(...newClaims(prose, source))
+  invented.push(...newAbilities(prose, index).filter(item => !invented.some(other => item.value.toLowerCase().includes(other.value.toLowerCase()))))
   return [...new Map(invented.map(item => [`${item.kind}:${item.value}`, item])).values()]
 }
 

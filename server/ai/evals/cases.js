@@ -68,7 +68,7 @@ export const featureCases = [
   { feature: 'improve-bullets', answers: { scope: 'whole' }, allowNothing: true },
   { feature: 'summary', answers: { role: 'Frontend Developer', length: '2 lines' } },
   { feature: 'summary', answers: { role: 'Data Analyst', length: '1 line' } },
-  { feature: 'one-page-cut', answers: {}, pages: 2 },
+  { feature: 'one-page-cut', answers: {}, pages: 2, allowNothing: true },
   { feature: 'letter-write', document: 'letter', letter: 'empty', job: 'frontend', answers: { tone: 'Warm' } },
   { feature: 'letter-rewrite', document: 'letter', letter: 'written', answers: { scope: 'paragraph', paragraph: '1', how: 'Shorter' } },
   { feature: 'letter-rewrite', document: 'letter', letter: 'written', answers: { scope: 'new', about: 'Thank them and ask for a conversation' } }

@@ -200,7 +200,7 @@ export default function FormatPanel({
 
   const setStyle = changes => onStyle(elementId, changes)
   // A styled section heading can pass its look to every heading.
-  const isHeading = /^section.[^.]+.heading$/.test(elementId ?? '') && Object.keys(override).length > 0
+  const isHeading = /^section\.[^.]+\.heading$/.test(elementId ?? '') && Object.keys(override).length > 0
   const styleAllHeadings = () => new Set([...document.querySelectorAll(`${documentSelector} [data-resume-element-id^="section."][data-resume-element-id$=".heading"]`)]
     .map(node => node.dataset.resumeElementId)).forEach(id => onStyle(id, override))
   const effective = key => override[key] ?? computed?.[key]

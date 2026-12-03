@@ -35,7 +35,7 @@ const role = (id, text, extra = {}) => ({ id, text, kind: 'choice', suggest: 'ro
 const BULLET_SECTIONS = ['experience', 'projects']
 const NO_FACTS = 'Use only facts already on the resume or given in this request; never invent numbers, names, tools or dates.'
 // What a strong bullet is, in one place for every tool that writes them.
-export const BULLET_RULES = 'Each bullet starts with a past-tense action verb (present tense for a current role), says what was done and what came of it, and stays under 30 words. No "I", "me" or "my". Plain words: no "spearheaded", "leveraged", "utilised" or "results-driven". Keep every number, name and tool of the text you replace.'
+export const BULLET_RULES = 'Each bullet starts with a past-tense action verb (present tense for a current role), says what was done, and stays under 30 words. Add what came of it only when the resume or the person states it: otherwise stop after what was done, with no ending such as "ensuring…", "improving…", "increasing…" or "to facilitate…". No "I", "me" or "my". Plain words: no "spearheaded", "leveraged", "utilised" or "results-driven". Keep every number, name and tool of the text you replace.'
 
 // ---------------------------------------------------------------------------------------------------------------
 // Resume tools
@@ -53,7 +53,7 @@ export const RESUME_FEATURES = Object.freeze([
       typed('notes', 'Paste or type what you did. Plain notes are fine.', { max: MAX_LONG_ANSWER, placeholder: 'A job, a project, an award or a certificate…' }),
       typed('links', 'Any links? (optional)', { max: 300, optional: true, placeholder: 'A web address' })
     ],
-    prompt: a => `Put what these notes describe on my resume. Decide what each part is: a job or internship (experience), a project, more detail for an entry already there, an achievement or a certification. A new job or project: add_item. Something already on the resume: change that entry in place (append_bullets, replace_bullets, set_item_field) and do not ask whether to replace it. An award: append_list achievements. A certificate or licence: append_list certifications. Then add with append_skills only the main tools or skills the notes name that Skills lacks. ${BULLET_RULES} A job needs a role and an employer: if the notes give neither, ask (mode question). Never invent dates. Notes: ${a.notes}${a.links ? `\nLinks: ${a.links}` : ''}` },
+    prompt: a => `Put what these notes describe on my resume. Decide what each part is: a job or internship (experience), a project, more detail for an entry already there, an achievement or a certification. A new job or project: add_item. Something already on the resume: change that entry in place (append_bullets, replace_bullets, set_item_field) and do not ask whether to replace it. An award: append_list achievements. A certificate or licence: append_list certifications. Then add with append_skills only the main tools or skills the notes name that Skills lacks. ${BULLET_RULES} A job needs a role and an employer: if the notes give neither, ask (mode question). Never invent dates; a single year is the end date only. Notes: ${a.notes}${a.links ? `\nLinks: ${a.links}` : ''}` },
   { id: 'improve-bullets', label: 'Improve bullets', blurb: 'Stronger, shorter bullets, shown before and after.', engine: 'ai', tier: 'free', mode: 'suggest', review: true, ops: ['set_bullet'], needs: ['bullets'],
     proIf: a => a.scope === 'whole',
     questions: [
