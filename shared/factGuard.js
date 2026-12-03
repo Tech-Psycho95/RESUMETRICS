@@ -163,6 +163,15 @@ export function findInventedFacts(proposed, source, { term = false, allow = new 
     const digits = digitsOf(match)
     if (!digits) continue
     // Ordinals and list markers like "1." in prose are not claims; single digits written as words are fine too.
+    const money = /^[$€£₹]/.test(match.trim())
+    const percent = match.includes('%')
+    if (percent || money) {
+      const plain = source.replace(/(\d),(?=\d)/g, '$1')
+      const value = digits.replace(/\./g, '\\.')
+      const backed = percent ? new RegExp(`(^|[^\\d.])${value}\\s?(%|percent|per cent)`).test(plain) : new RegExp(`([$€£₹]|rs\\.?|inr|rupees?)\\s?${value}(?![\\d])|(^|[^\\d.])${value}\\s?(rupees|dollars|lakh|crore)`).test(plain)
+      if (!backed) invented.push({ kind: 'number', value: match.trim() })
+      continue
+    }
     if (sourceDigits.has(digits) || source.includes(match.trim())) continue
     invented.push({ kind: 'number', value: match.trim() })
   }

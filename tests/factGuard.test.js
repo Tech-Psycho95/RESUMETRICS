@@ -60,3 +60,9 @@ const ward = sourceTextOf('Staff Nurse. Responsible for patients on the medical 
 assert.deepEqual(kinds('Skilled in clinical assessment, medication administration and patient handover.', ward), ['claim:clinical assessment', 'claim:medication administration'])
 assert.deepEqual(kinds('Experienced in medical ward patient care and shift handover documentation.', ward), [])
 console.log('factGuard abilities: all checks passed')
+
+// A percentage must be a percentage the person gave, not just the same digits.
+const shop = sourceTextOf('Added barcode scanning for 30 pilot stores and cut errors by 61%. Revenue of ₹5,000 a day.')
+assert.deepEqual(kinds('Handled 30% more volume', shop), ['number:30%'])
+assert.deepEqual(kinds('Cut errors by 61% across 30 pilot stores, with ₹5,000 daily', shop), [])
+console.log('factGuard percentages: all checks passed')

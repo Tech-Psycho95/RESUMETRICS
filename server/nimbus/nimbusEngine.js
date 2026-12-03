@@ -10,6 +10,7 @@ import { BRAND } from '../../shared/brand.js'
 import { NimbusPlanError } from '../../shared/nimbusPlan.js'
 import { featureInstruction, personWords } from '../../shared/nimbusFeatures.js'
 import { asReview } from '../../shared/reviewChanges.js'
+import { findAiWording } from '../../shared/aiWording.js'
 
 const catalogue = JSON.parse(readFileSync(new URL('../../src/fonts/fontCatalogue.json', import.meta.url), 'utf8'))
 const fontIds = new Set(catalogue.map(font => font.id))
@@ -155,6 +156,23 @@ export function featureBlock(feature) {
 }
 
 const operationsOf = turn => [...(turn.steps ?? []).flatMap(step => step.operations ?? []), ...(turn.items ?? []).flatMap(item => item.operations ?? [])]
+
+const SUMMARY_WORDS = { '1 line': 25, '2 lines': 45, '3 lines': 70 }
+const writtenText = operation => [operation.value, operation.text, ...(Array.isArray(operation.values) ? operation.values : [])].filter(value => typeof value === 'string')
+
+/** Length and stock-wording rules. source: the person's own text, whose wording is theirs to keep. */
+export function checkStyle(turn, { answers = {}, source = '' } = {}) {
+  for (const operation of operationsOf(turn)) {
+    for (const text of writtenText(operation)) {
+      const hit = findAiWording(text)
+      if (hit && !source.includes(hit.phrase.toLowerCase())) throw new NimbusPlanError(`Do not write “${hit.phrase}”: say it in plain words.`)
+    }
+    const limit = SUMMARY_WORDS[answers.length]
+    if (limit && operation.type === 'set_field' && operation.target === 'summary' && String(operation.value).split(/\s+/).filter(Boolean).length > limit) {
+      throw new NimbusPlanError(`The summary is too long for ${answers.length}: use at most ${limit} words.`)
+    }
+  }
+}
 
 /** Extra checks for a tool's turn on top of validateNimbusTurn; throws NimbusPlanError so the model repairs it. */
 export function checkFeatureTurn(turn, feature) {
@@ -308,7 +326,9 @@ export async function planNimbusTurn({ instruction: plain = '', context, onAttem
     // First attempt: every part must pass, so the model repairs a refused part. Second attempt: keep what passed.
     validate: (data, { attempt } = {}) => {
       const turn = validateNimbusTurn(keepToRequest(data, instruction), { ...validationContext, strictSteps: attempt === 1 })
-      return featureRun ? checkFeatureTurn(turn, featureRun) : turn
+      if (!featureRun) return turn
+      if (attempt === 1) checkStyle(turn, { answers: run.answers, source: validationContext.sourceText })
+      return checkFeatureTurn(turn, featureRun)
     },
     // `failed` tells the route the AI never produced a result, so the person's AI edit is given back.
     fallback: error => ({ mode: 'conversation', tone: 'warning', message: friendlyNimbusError(error), failed: true }),

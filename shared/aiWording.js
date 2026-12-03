@@ -9,6 +9,7 @@ const PHRASES = [
   [/\butili[sz](ed|ing)\b/i, { ed: 'used', ing: 'using' }],
   [/\bin order to\b/i, 'to'],
   [/\bsynergi[sz]ed\b/i, 'combined'],
+  [/\bI am (?:excited|thrilled|delighted) to\b/i, null],
   [/\b(?:results[- ]driven|result[- ]oriented|detail[- ]oriented|self[- ]starter|go[- ]getter|team player|proven track record|think outside the box|hit the ground running|highly motivated|passionate about|dynamic professional)\b/i, null],
   [/\b(?:delve[sd]?|tapestry|testament to|ever[- ]evolving|in today['’]s (?:fast[- ]paced )?world|cutting[- ]edge|game[- ]changer|seamless(?:ly)?|synergy|synergies)\b/i, null]
 ]

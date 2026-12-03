@@ -6,7 +6,7 @@ import { sourceTextOf } from '../../shared/factGuard.js'
 import { MAX_STEPS } from '../../shared/nimbusPlan.js'
 import { validateLetterTurn } from '../../shared/letterPlan.js'
 import { applyLetterOperations, createLetter, countWords, roleOf, salutationOf } from '../../shared/letterModel.js'
-import { factsBlock, factsFrom, checkFeatureTurn, featureBlock, friendlyNimbusError } from './nimbusEngine.js'
+import { factsBlock, factsFrom, checkFeatureTurn, checkStyle, featureBlock, friendlyNimbusError } from './nimbusEngine.js'
 import { featureInstruction, personWords } from '../../shared/nimbusFeatures.js'
 import { asReview } from '../../shared/reviewChanges.js'
 import { BRAND } from '../../shared/brand.js'
@@ -141,9 +141,11 @@ export async function planLetterTurn({ instruction: plain = '', context, onAttem
     // Single-paragraph tasks think briefly; writing or reworking the whole letter thinks more.
     reasoningEffort: featureRun && featureRun.tier === 'free' ? 'low' : 'medium',
     maxCompletionTokens: featureRun && featureRun.tier === 'free' ? 4096 : 8192,
-    validate: data => {
+    validate: (data, { attempt } = {}) => {
       const turn = validateLetterTurn(data, validationContext)
-      return featureRun ? checkFeatureTurn(turn, featureRun) : turn
+      if (!featureRun) return turn
+      if (attempt === 1) checkStyle(turn, { source: validationContext.sourceText })
+      return checkFeatureTurn(turn, featureRun)
     },
     fallback: error => ({ mode: 'conversation', tone: 'warning', message: friendlyNimbusError(error), failed: true }),
     onAttempt
