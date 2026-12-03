@@ -79,7 +79,7 @@ assert.match(rule(evaluateAts({ ...good, education: [], skills: {} }, workspace)
 // Content rules.
 assert.equal(isPhone('+91 98765 43210'), true)
 assert.equal(isPhone('12345'), false)
-assert.match(rule(evaluateAts({ ...good, email: 'asha@', phone: '', location: '' }, workspace), 'C1').detail, /a valid email, a valid phone number, city/)
+assert.match(rule(evaluateAts({ ...good, email: 'asha@', phone: '', location: '' }, workspace), 'C1').detail, /a valid email, a valid phone number/)
 const jobs = (experience) => rule(evaluateAts({ ...good, experience }, workspace), 'C2')
 assert.match(jobs([{ role: 'Dev', company: '', startDate: '2020', endDate: 'Present', bullets: [] }]).detail, /Dev: no company, start month and year/)
 assert.match(jobs([{ role: 'Dev', company: 'A', startDate: 'Jan 2020', endDate: '03/2021', bullets: [] }, { role: 'Dev', company: 'B', startDate: 'Jan 2019', endDate: 'Dec 2019', bullets: [] }]).detail, /more than one format/)
@@ -94,7 +94,7 @@ assert.equal(rule(evaluateAts({ ...good, experience: [{ ...good.experience[0], b
 assert.equal(rule(evaluateAts({ ...good, summary: 'Hello.' }, workspace), 'C7').status, 'fail')
 
 // Qualification: one required failure is enough to fail, even with a high score; recommended ones only lower it.
-const oneRequired = evaluateAts({ ...good, location: '' }, workspace)
+const oneRequired = evaluateAts({ ...good, email: '' }, workspace)
 assert.equal(oneRequired.qualified, false)
 assert.ok(oneRequired.score >= ATS_PASS_SCORE)
 assert.deepEqual(failed(oneRequired), ['C1'])

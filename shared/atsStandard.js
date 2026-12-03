@@ -46,6 +46,19 @@ export const ATS_FILE_TYPES = Object.freeze(['pdf', 'docx', 'txt'])
 const GROUPS = Object.freeze({ file: 'File', layout: 'Layout', sections: 'Sections', content: 'Content' })
 // Rule weights in the ATS score: a required rule counts three times a recommended one.
 const WEIGHT = { required: 3, recommended: 1 }
+export const ATS_DIMENSIONS = Object.freeze([
+  { id: 'parsing', label: 'ATS parsing', weight: .30, hint: 'Can an ATS open and extract the document?' },
+  { id: 'formatting', label: 'ATS formatting', weight: .25, hint: 'Can an ATS read the page structure in order?' },
+  { id: 'structure', label: 'Resume structure', weight: .20, hint: 'Are sections recognisable and sensibly ordered?' },
+  { id: 'quality', label: 'Resume quality', weight: .25, hint: 'Are the content, evidence and details useful?' }
+])
+const DIMENSION_BY_RULE = Object.freeze({
+  F1: 'parsing', F2: 'parsing', F3: 'formatting',
+  F3b: 'quality', F4: 'quality',
+  L1: 'formatting', L2: 'formatting', L3: 'formatting', L4: 'formatting',
+  S1: 'structure', S2: 'structure', S3: 'structure',
+  C1: 'quality', C2: 'quality', C3: 'quality', C4: 'quality', C5: 'quality', C6: 'quality', C7: 'quality'
+})
 
 const strip = value => String(value ?? '').replace(/\[\/?[bius]\]/g, '').replace(/\s+/g, ' ').trim()
 const list = value => (Array.isArray(value) ? value : [])
@@ -141,11 +154,11 @@ const RULES = [
     check: ({ pages }) => (!pages ? unchecked('Page count is not known.') : pages <= 2 ? pass(plural(pages, 'page')) : fail(`${plural(pages, 'page')} long.`, 'Cut it to two pages: older roles and long bullets go first.', 2 / pages))
   },
   {
-    id: 'F3b', group: 'file', level: 'recommended', label: 'One page with under 5 years of experience',
+    id: 'F3b', group: 'file', level: 'recommended', label: 'One page recommended with under 5 years of experience',
     check: ({ pages, years }) => (!pages ? unchecked('Page count is not known.') : years >= 5 || pages <= 1 ? pass() : fail(`${plural(pages, 'page')} with about ${years} years of experience.`, 'Recruiters expect one page early in a career.'))
   },
   {
-    id: 'F4', group: 'file', level: 'recommended', label: 'File named Firstname-Lastname-Resume',
+    id: 'F4', group: 'file', level: 'recommended', label: 'Professional resume filename',
     check: ({ file, resume }) => {
       if (!file?.name) return unchecked('Checked on uploaded files.')
       const name = String(file.name).toLowerCase()
@@ -223,14 +236,14 @@ const RULES = [
   },
   // Content
   {
-    id: 'C1', group: 'content', level: 'required', label: 'Contact details: full name, email, phone and city',
+    id: 'C1', group: 'content', level: 'required', label: 'Contact details: full name, email and phone',
     check: ({ resume }) => {
       const name = strip(resume.fullName)
       const missing = [
         !name || name.length > 60 || /[@\d]/.test(name) ? 'full name' : null,
         !EMAIL.test(strip(resume.email)) ? 'a valid email' : null,
         !isPhone(resume.phone) ? 'a valid phone number' : null,
-        !strip(resume.location) ? 'city' : null
+        null
       ].filter(Boolean)
       return missing.length ? fail(`Missing ${missing.join(', ')}.`, `Add ${missing.join(', ')} at the top of the resume.`, 1 - missing.length / 4) : pass()
     }
@@ -359,6 +372,7 @@ function baseContext(resume, context) {
     headings: context.headings ?? null,
     order: context.order ?? null,
     pages: context.pages ?? context.file?.pages ?? null,
+    requireComplete: Boolean(context.requireComplete),
     present: presentSections(resume)
   }
 }
@@ -373,24 +387,58 @@ export function evaluateAts(resume = {}, context = {}) {
   const rules = RULES.map(rule => ({ id: rule.id, group: rule.group, groupLabel: GROUPS[rule.group], level: rule.level, label: rule.label, ...rule.check(ctx) }))
   const checked = rules.filter(rule => rule.status !== 'unchecked')
   const weight = rule => WEIGHT[rule.level]
-  const total = checked.reduce((sum, rule) => sum + weight(rule), 0)
-  const score = total ? Math.round(checked.reduce((sum, rule) => sum + weight(rule) * rule.score, 0) / total * 100) : 0
-  const required = checked.filter(rule => rule.level === 'required')
-  const failures = required.filter(rule => rule.status === 'fail')
+  const dimensionRules = id => rules.filter(rule => DIMENSION_BY_RULE[rule.id] === id)
+  const dimensions = ATS_DIMENSIONS.map(dimension => {
+    const all = dimensionRules(dimension.id)
+    const known = all.filter(rule => rule.status !== 'unchecked')
+    const total = known.reduce((sum, rule) => sum + weight(rule), 0)
+    return {
+      id: dimension.id,
+      label: dimension.label,
+      hint: dimension.hint,
+      weight: dimension.weight,
+      score: total ? Math.round(known.reduce((sum, rule) => sum + weight(rule) * rule.score, 0) / total * 100) : null,
+      checked: known.length,
+      total: all.length,
+      complete: known.length === all.length
+    }
+  })
+  const knownDimensionWeight = dimensions.filter(dimension => dimension.score != null).reduce((sum, dimension) => sum + dimension.weight, 0)
+  const score = knownDimensionWeight ? Math.round(dimensions.filter(dimension => dimension.score != null).reduce((sum, dimension) => sum + dimension.weight * dimension.score, 0) / knownDimensionWeight) : 0
+  const requiredRules = rules.filter(rule => rule.level === 'required')
+  const required = {
+    passed: requiredRules.filter(rule => rule.status === 'pass').length,
+    failed: requiredRules.filter(rule => rule.status === 'fail').length,
+    unchecked: requiredRules.filter(rule => rule.status === 'unchecked').length,
+    total: requiredRules.length
+  }
+  const failures = requiredRules.filter(rule => rule.status === 'fail')
+  const complete = required.unchecked === 0
   const byId = Object.fromEntries(rules.map(rule => [rule.id, rule]))
   return {
     standard: ATS_STANDARD.label,
     score,
     passScore: ATS_PASS_SCORE,
-    qualified: failures.length === 0 && score >= ATS_PASS_SCORE,
-    required: { passed: required.length - failures.length, failed: failures.length, total: required.length },
+    qualified: (!ctx.requireComplete || complete) && failures.length === 0 && score >= ATS_PASS_SCORE,
+    complete,
+    coverage: Math.round(checked.length / rules.length * 100),
+    dimensions,
+    required,
     completeness: sectionCompleteness(resume ?? {}, byId),
     rules,
     failures
   }
 }
 
-/** The short result stored with an HR candidate or shown on a card: { score, qualified, failed: [{ id, label, detail }] }. */
+/** The compact result stored with an HR candidate or shown on a card, including the same score dimensions used in the resume flow. */
 export function atsSummary(result) {
-  return { standard: result.standard, score: result.score, qualified: result.qualified, failed: result.failures.map(({ id, label, detail }) => ({ id, label, detail })) }
+  return {
+    standard: result.standard,
+    score: result.score,
+    qualified: result.qualified,
+    complete: result.complete,
+    coverage: result.coverage,
+    dimensions: result.dimensions,
+    failed: result.failures.map(({ id, label, detail }) => ({ id, label, detail }))
+  }
 }

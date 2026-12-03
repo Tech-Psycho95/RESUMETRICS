@@ -1110,6 +1110,7 @@ function MainPage() {
   const [structureNotice, setStructureNotice] = useState(null)
   const structureNoticeTimerRef = useRef(0)
   const [uploadedFileName, setUploadedFileName] = useState(() => restored('uploadedFileName', ''))
+  const [uploadedFileSignature, setUploadedFileSignature] = useState(() => restored('uploadedFileSignature', ''))
   const [parseMetadata, setParseMetadata] = useState(() => restored('parseMetadata', null))
   const [workspaceError, setWorkspaceError] = useState('')
   const [resumeName, setResumeName] = useState(() => restored('resumeName', 'Untitled resume'))
@@ -1150,10 +1151,10 @@ function MainPage() {
   // Shown on the review page. A resume reopened without its stored scan is scanned again from what was extracted.
   const uploadScan = useMemo(() => {
     if (!resumeData || !uploadedFileName) return null
-    if (atsBaseline?.fileName === uploadedFileName) return atsBaseline.scan
+    if (atsBaseline?.fileSignature && atsBaseline.fileSignature === uploadedFileSignature) return atsBaseline.scan
     return scanUploadedResume(resumeData, { metadata: parseMetadata, fileName: uploadedFileName })
-  }, [atsBaseline, resumeData, uploadedFileName, parseMetadata])
-  const exportBefore = atsBaseline?.fileName === uploadedFileName ? atsBaseline?.scan ?? null : null
+  }, [atsBaseline, resumeData, uploadedFileName, uploadedFileSignature, parseMetadata])
+  const exportBefore = atsBaseline?.fileSignature && atsBaseline.fileSignature === uploadedFileSignature ? atsBaseline.scan ?? null : null
   const draftScan = useMemo(() => exportReviewOpen && resumeData
     ? scanDraftResume(resumeData, {
       template: selectedTemplate,
@@ -1270,6 +1271,7 @@ function MainPage() {
     setFooterText(state.footerText)
     setConfirmedSections(state.confirmedSections)
     setUploadedFileName(state.uploadedFileName)
+    setUploadedFileSignature(state.uploadedFileSignature || '')
     setParseMetadata(state.parseMetadata)
     // Nothing from the previous draft's chats, letter, job match or undo history carries over.
     setCoverLetter(null)
@@ -1329,14 +1331,14 @@ function MainPage() {
   useEffect(() => {
     if (!resumeData && workspaceMode === 'initial') return undefined
     const timer = window.setTimeout(() => {
-      const { photoDropped } = writeWorkspaceSnapshot({ workspaceMode, cloud, resumeData, selectedTemplateId, resumePresentation, uploadedFileName, parseMetadata, resumeName, fontColor, fontFamily, globalFontSize, useGlobalTextColor, footerText, assistantMessages: assistantMessages.slice(-40), aiTab, confirmedSections, description, analysis, coverLetter, coverLetterIncluded, letterMessages: letterMessages.slice(-40), githubScan: githubScan?.status === 'scanning' ? { ...githubScan, status: 'cancelled' } : githubScan })
+      const { photoDropped } = writeWorkspaceSnapshot({ workspaceMode, cloud, resumeData, selectedTemplateId, resumePresentation, uploadedFileName, uploadedFileSignature, parseMetadata, resumeName, fontColor, fontFamily, globalFontSize, useGlobalTextColor, footerText, assistantMessages: assistantMessages.slice(-40), aiTab, confirmedSections, description, analysis, coverLetter, coverLetterIncluded, letterMessages: letterMessages.slice(-40), githubScan: githubScan?.status === 'scanning' ? { ...githubScan, status: 'cancelled' } : githubScan })
       if (photoDropped && !photoDropNoticeRef.current) {
         photoDropNoticeRef.current = true
         setProfilePhotoError('Your photo is too large to keep after a refresh; it stays for this visit.')
       }
     }, 400)
     return () => window.clearTimeout(timer)
-  }, [aiTab, analysis, assistantMessages, cloud, confirmedSections, coverLetter, coverLetterIncluded, letterMessages, description, githubScan, fontColor, fontFamily, footerText, globalFontSize, parseMetadata, resumeData, resumeName, resumePresentation, selectedTemplateId, uploadedFileName, useGlobalTextColor, workspaceMode])
+  }, [aiTab, analysis, assistantMessages, cloud, confirmedSections, coverLetter, coverLetterIncluded, letterMessages, description, githubScan, fontColor, fontFamily, footerText, globalFontSize, parseMetadata, resumeData, resumeName, resumePresentation, selectedTemplateId, uploadedFileName, uploadedFileSignature, useGlobalTextColor, workspaceMode])
 
   // Undo/redo covers content and formatting from every source (format panel, inline edits, NIMBUS).
   const restoreHistorySnapshot = useCallback(snapshot => {
@@ -1504,6 +1506,7 @@ function MainPage() {
           setResumePresentation(snapshot.resumePresentation || createResumePresentation(snapshot.selectedTemplateId || null))
           setFontFamily(snapshot.resumePresentation?.fontFamily || null)
           setUploadedFileName(snapshot.uploadedFileName || '')
+          setUploadedFileSignature(snapshot.uploadedFileSignature || '')
           setParseMetadata(snapshot.parseMetadata || null)
           setWorkspaceMode(snapshot.workspaceMode || 'extraction-review')
           if (snapshot.workspaceMode === 'editor-ready' && snapshot.selectedTemplateId) navigate('/workspace/editor', { replace: true })
@@ -1603,6 +1606,7 @@ function MainPage() {
     setResumePresentation(createResumePresentation())
     setProfilePhotoError('')
     setUploadedFileName('')
+    setUploadedFileSignature('')
     setParseMetadata(null)
     setWorkspaceError('')
     setDescription('')
@@ -1723,6 +1727,7 @@ function MainPage() {
     setGithubCompareError('')
     setPendingUploadFile(file)
     setUploadedFileName('')
+    setUploadedFileSignature('')
     setResumeData(null)
     setParseMetadata(null)
     setWorkspaceMode('file-selected')
@@ -1757,7 +1762,9 @@ function MainPage() {
       if (!response.ok || !payload.ok || !payload.resumeData) throw new Error(payload.error || 'Could not extract this resume. Try again.')
       setResumeData(ensureResumeElementIds(payload.resumeData))
       setUploadedFileName(file.name)
-      if (source === 'resume') keepAtsBaseline({ fileName: file.name, scan: scanUploadedResume(payload.resumeData, { metadata: payload.metadata ?? extractedDocument.metadata, fileName: file.name, text: extractedDocument.rawText }) })
+      const fileSignature = `${file.name}|${file.size}|${file.lastModified}`
+      setUploadedFileSignature(fileSignature)
+      if (source === 'resume') keepAtsBaseline({ fileName: file.name, fileSignature, scan: scanUploadedResume(payload.resumeData, { metadata: payload.metadata ?? extractedDocument.metadata, fileName: file.name, text: extractedDocument.rawText }) })
       setParseMetadata(payload.metadata ?? extractedDocument.metadata)
       setResumeName(payload.resumeData.fullName || 'Untitled resume')
       setWorkspaceMode('extraction-review')
@@ -2312,7 +2319,7 @@ function MainPage() {
           <div className="state-actions"><button className="btn btn-secondary" type="button" onClick={() => navigate('/dashboard')}>Back to dashboard</button><button className="btn btn-primary" type="button" onClick={() => navigate('/plan')}>See plans</button></div>
         </div>}
         {isStartRoute && (plan.canCreateResume || !['initial', 'file-selected'].includes(workspaceMode)) && ['initial', 'file-selected', 'builder', 'editor-ready'].includes(workspaceMode) && <ResumeStartOptions onImport={() => uploadInputRef.current?.click()} onFile={selectUploadFile} onCreate={startFromScratch} onImportLinkedIn={() => linkedinUploadInputRef.current?.click()} selectedFile={workspaceMode === 'file-selected' ? pendingUploadFile : null} onRead={readDocument} />}
-        {isStartRoute && workspaceMode === 'extracting' && <div className="flow-loading" aria-live="polite"><div className="flow-loading-card"><DotLottieReact className="flow-loading-animation" src="/loading.lottie" loop autoplay mode="bounce" speed={2} aria-label="Extracting resume data" /><h2>{importSource === 'linkedin' ? 'Reading your LinkedIn profile…' : 'Extracting resume details…'}</h2>{pendingUploadFile && <p className="flow-loading-name">{pendingUploadFile.name}</p>}</div></div>}
+        {isStartRoute && workspaceMode === 'extracting' && <div className="flow-loading" aria-live="polite"><div className="flow-loading-card"><DotLottieReact className="flow-loading-animation" src="/loading.lottie" loop autoplay mode="bounce" speed={2} aria-label="Extracting and scoring resume" /><h2>{importSource === 'linkedin' ? 'Reading your LinkedIn profile…' : 'Extracting resume details…'}</h2><p>Scoring your resume…</p>{pendingUploadFile && <p className="flow-loading-name">{pendingUploadFile.name}</p>}</div></div>}
         {isStartRoute && workspaceMode === 'extraction-review' && resumeData && <ResumeExtractionReview resumeData={resumeData} uploadedFileName={uploadedFileName} parseMetadata={parseMetadata} scan={uploadScan} onContinue={() => navigate('/workspace/templates')} onStartOver={resetWorkspace} />}
         {isStartRoute && workspaceMode === 'error' && <div className="flow-error" role="alert"><span className="flow-error-icon" aria-hidden="true">!</span><h3>We could not import that resume.</h3><p>{workspaceError}</p><div className="state-actions"><button className="btn btn-secondary" onClick={resetWorkspace}>Start over</button><button className="btn btn-primary" onClick={() => uploadInputRef.current?.click()}>Try another file</button></div></div>}
       </section>

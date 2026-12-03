@@ -28,6 +28,9 @@ function compact(result) {
   return {
     score: result.score,
     qualified: result.qualified,
+    complete: result.complete,
+    coverage: result.coverage,
+    dimensions: result.dimensions,
     passScore: result.passScore,
     standard: result.standard,
     required: result.required,
@@ -47,7 +50,8 @@ export function scanUploadedResume(resumeData, { metadata, fileName, text } = {}
   return compact(evaluateAts(resumeData, {
     file: { type, name: fileName, textLayer: type === 'pdf' ? (metadata?.rawCharCount ?? 1) >= 100 : undefined, unreadablePages: unreadablePages(metadata), encrypted: false },
     pages: type === 'pdf' ? metadata?.totalPages ?? null : null,
-    text: text || ''
+    text: text || '',
+    requireComplete: true
   }))
 }
 
@@ -75,6 +79,7 @@ export function scanDraftResume(resumeData, { template, presentation, fontFamily
     // This is a DOM preflight, not a claim that the browser's PDF writer produced a
     // readable artifact. printResume performs a second text-presence check immediately
     // before opening the print dialog.
-    file: { type: 'pdf', textLayer: Boolean(String(text || '').trim()), encrypted: false }
+    file: { type: 'pdf', textLayer: Boolean(String(text || '').trim()), encrypted: false },
+    requireComplete: true
   }))
 }

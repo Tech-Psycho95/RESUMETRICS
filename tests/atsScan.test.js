@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict'
-import { scanDraftResume } from '../src/utils/atsScan.js'
+import { scanDraftResume, scanUploadedResume } from '../src/utils/atsScan.js'
 
 const resume = {
   fullName: 'Asha Rao',
@@ -29,5 +29,14 @@ const unsafe = scanDraftResume(resume, {
 })
 assert.equal(unsafe.groups.find(group => group.id === 'layout').rules.find(rule => rule.id === 'L1').status, 'fail')
 assert.equal(unsafe.groups.find(group => group.id === 'file').rules.find(rule => rule.id === 'F3').status, 'fail')
+
+const uploaded = scanUploadedResume(resume, {
+  metadata: { fileType: 'pdf', rawCharCount: 1200, totalPages: 1 },
+  fileName: 'Asha-Rao-Resume.pdf',
+  text: 'Asha Rao\nSummary\nExperience\nProjects\nEducation\nSkills'
+})
+assert.equal(uploaded.complete, false, 'uploaded scoring must not claim layout is verified')
+assert.equal(uploaded.qualified, false, 'unknown required formatting checks prevent ATS-ready status')
+assert.ok(uploaded.dimensions.find(dimension => dimension.id === 'formatting').checked < uploaded.dimensions.find(dimension => dimension.id === 'formatting').total)
 
 console.log('atsScan: ok')

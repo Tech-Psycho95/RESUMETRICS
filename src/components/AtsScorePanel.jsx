@@ -6,6 +6,7 @@ const STATUS_MARK = { pass: '✓', fail: '✕', unchecked: '–' }
 const STATUS_WORD = { pass: 'Passed', fail: 'Needs work', unchecked: 'Not checked' }
 
 function verdict(scan) {
+  if (scan.complete === false) return `Provisional score. ${100 - (scan.coverage ?? 0)}% of the checks still need a rendered resume to verify formatting.`
   if (scan.qualified) return 'ATS-ready. Applicant tracking systems should read this resume cleanly.'
   if (scan.score >= scan.passScore) return `Close. Fix the ${scan.required.failed} required ${scan.required.failed === 1 ? 'rule' : 'rules'} below to be fully ATS-ready.`
   return 'An ATS may misread this resume. The breakdown shows what to fix.'
@@ -48,9 +49,15 @@ export default function AtsScorePanel({ scan, before = null, title = 'ATS score'
           <span>{before.score}</span> → <b>{scan.score}</b>
           {change > 0 ? ` (+${change} points better)` : change < 0 ? ` (${change} points lower)` : ' (no change)'}
         </p>}
-        <small>{scan.checkedRules} checks · {scan.required.passed} of {scan.required.total} required rules passed · {scan.standard}</small>
+        <small>{scan.checkedRules} checks · {scan.required.passed} passed · {scan.required.unchecked ? `${scan.required.unchecked} not verified · ` : ''}{scan.standard}</small>
       </div>
     </div>
+    {scan.dimensions?.length > 0 && <ul className="ats-dimensions" aria-label="Resume score dimensions">
+      {scan.dimensions.map(dimension => <li key={dimension.id} className={dimension.score == null ? 'is-unchecked' : ''}>
+        <span><b>{dimension.label}</b><small>{dimension.complete ? 'Verified' : `${dimension.checked}/${dimension.total} checks verified`}</small></span>
+        <strong style={{ color: dimension.score == null ? undefined : scoreColour(dimension.score) }}>{dimension.score == null ? 'Not verified' : dimension.score}</strong>
+      </li>)}
+    </ul>}
     {showBreakdown && <button type="button" className="ats-toggle" aria-expanded={open} onClick={() => setOpen(value => !value)}>{open ? 'Hide score breakdown' : 'Show score breakdown'}<span aria-hidden="true">{open ? ' ▴' : ' ▾'}</span></button>}
     {showBreakdown && open && <ul className="ats-groups">{scan.groups.map(group => <GroupRow key={group.id} group={group} before={before?.groups.find(item => item.id === group.id)} />)}</ul>}
   </section>

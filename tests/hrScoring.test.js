@@ -94,8 +94,8 @@ assert.equal(bandOf(0).id, 'weak')
 // Section completeness is a scored category of its own.
 assert.equal(typeof good.categories.completeness.score, 'number')
 // Asha has a summary and Ben doesn't; neither lists an email, phone or city, nor an end year for education.
-assert.equal(good.categories.completeness.score, 65)
-assert.equal(poor.categories.completeness.score, 45)
+assert.equal(good.categories.completeness.score, 70)
+assert.equal(poor.categories.completeness.score, 50)
 
 // Threshold: 65 unless the opening sets 40–90; anything else falls back.
 assert.equal(HR_THRESHOLD, 65)
