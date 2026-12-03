@@ -73,3 +73,47 @@ const started = performance.now()
 for (let index = 0; index < 50; index += 1) extractJd(guard.repeat(4))
 assert.ok(performance.now() - started < 1500, 'extraction is instant')
 console.log('jdExtract: all checks passed')
+
+// No scraps of sentences, no employer or city names and no bare broad words among the keywords, in any career.
+{
+  const { extractJd: read } = await import('../shared/jdExtract.js')
+  const { extractJdKeywords: pick } = await import('../shared/jdKeywords.js')
+  const post = `Full Stack Developer — Lumen Payments, Pune (Hybrid)
+
+About the role
+Lumen Payments builds billing tools for merchants. We are hiring to build merchant dashboards and the APIs behind them.
+
+What you will do
+- Ship features behind CI/CD pipelines and write unit tests with Jest
+- Cache hot paths with Redis
+- Build responsive dashboards in React
+
+Requirements
+- Experience building web applications
+- A habit of writing tests behind every feature`
+  const jd = read(post)
+  const terms = pick(jd, post).map(row => row.term)
+  if (jd.company !== 'Lumen Payments') throw new Error(`company: ${jd.company}`)
+  for (const junk of ['behind', 'lumen payments', 'tests', 'ship features behind', 'cache hot paths', 'habit of writing', 'writing tests', 'building web applications']) {
+    if (terms.includes(junk)) throw new Error(`junk keyword: ${junk}`)
+  }
+  for (const wanted of ['React', 'web applications', 'responsive dashboards']) if (!terms.includes(wanted)) throw new Error(`missing keyword: ${wanted} in ${terms.join(', ')}`)
+
+  const nurse = `Staff Nurse at Sunrise Hospital, Kochi
+
+About us
+Sunrise Hospital cares for families. Sunrise Hospital cares for families.
+
+What you will do
+- Monitor patient vitals on every shift
+- Administer medication and update patient charts
+- Hand over to the next shift clearly
+
+Requirements
+- B.Sc Nursing with experience on a medical ward
+- Strong patient care and infection control`
+  const found = pick(read(nurse), nurse).map(row => row.term)
+  for (const junk of ['sunrise hospital', 'families', 'shift', 'next shift clearly', 'update patient charts', 'b.sc nursing']) if (found.includes(junk)) throw new Error(`junk keyword: ${junk}`)
+  for (const wanted of ['patient care', 'infection control', 'patient charts']) if (!found.includes(wanted)) throw new Error(`missing keyword: ${wanted} in ${found.join(', ')}`)
+  console.log('jdExtract keywords: all checks passed')
+}
