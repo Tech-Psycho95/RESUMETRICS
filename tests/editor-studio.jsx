@@ -12,6 +12,7 @@ import '../src/editor-studio.css'
 import '../src/print.css'
 import EditorShell from '../src/components/editor/EditorShell.jsx'
 import SpellingLayer from '../src/spelling/SpellingLayer.jsx'
+import { resumeChecks } from '../shared/resumeChecks.js'
 import FormatPanel from '../src/components/editor/FormatPanel.jsx'
 import AiRail, { RailDocks } from '../src/components/editor/AiRail.jsx'
 import '../src/job-tailoring.css'
@@ -165,7 +166,7 @@ function EditorCheck() {
       left={<AiRail
         nimbus={<NimbusChat turns={turns} busy={nimbus.busy} phase={nimbus.phase} task={nimbus.task} available actions={nimbus}
           features={RESUME_FEATURES} categories={RESUME_CATEGORIES} featureContext={{ resumeData, selection, sections: presentation.sections ?? {} }}
-          suggested={['spacing', 'dates', 'punctuation', 'tense', 'skills-dedupe', 'spelling']} />}
+          suggested={['spacing', 'dates', 'punctuation', 'tense', 'skills-dedupe', 'spelling']} checks={resumeChecks(resumeData, { sections: presentation.sections })} />}
         docks={<RailDocks letter={{ included: false, started: false, onOpen: () => {} }} evidence={{ onOpen: () => {}, canOpen: true, connected: false }} />}
       />}
       centre={canvas(false)}

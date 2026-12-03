@@ -19,6 +19,14 @@ Spelling and grammar underlines in the editor use `harper.js` 3.2.0 from
 https://github.com/Automattic/harper, released under the Apache License 2.0
 (`licenses/HARPER_APACHE_2.0.txt`).
 
+## tech-resume and Resume-Matcher (writing rules)
+
+The check for stock, machine-sounding wording (`shared/aiWording.js`) draws its word list from
+https://github.com/mzupan/tech-resume (`scripts/lint.py`, MIT License,
+`licenses/TECH_RESUME_MIT.txt`) and https://github.com/srbhr/Resume-Matcher (Apache License 2.0; the
+license text is the same as `licenses/HARPER_APACHE_2.0.txt`). The lists were shortened and rewritten
+in JavaScript.
+
 ## Simple Icons
 
 Brand logos in the Links section come from the `simple-icons` package

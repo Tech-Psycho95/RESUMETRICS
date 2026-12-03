@@ -226,6 +226,38 @@ export default function useNimbusTurns({ turns, setTurns, adapter, available, en
     }
   }
 
+  /** Apply a result worked out without AI ({ title, operations, message }) as one step of a task. */
+  const runInstant = async (turnId, label, result) => {
+    if (!result?.operations?.length) { update(turnId, { status: 'done', text: result?.message || 'Nothing needed changing.', tone: 'neutral' }); settlePhase('idle'); return }
+    const before = adapterRef.current.snapshot()
+    const pagesBefore = pageCount()
+    startBusy(result.title)
+    const step = { id: 's1', title: result.title, status: 'pending' }
+    update(turnId, { steps: [step] })
+    try {
+      const outcome = await applyStep(turnId, step, result.operations)
+      update(turnId, { status: outcome.ok ? 'done' : 'error', text: outcome.ok ? (result.message || outcome.note) : outcome.note, tone: outcome.ok ? 'neutral' : 'warning' })
+      if (outcome.changed) {
+        await remember({ before, label, turnId })
+        if (!result.operations.some(op => op.type === 'fit_one_page')) guardPages(turnId, pagesBefore, result.operations)
+      }
+      endBusy(outcome.changed ? 'done' : 'idle')
+    } catch (error) {
+      update(turnId, { status: 'error', text: error.message })
+      endBusy('error')
+    }
+  }
+
+  /** Press Fix on one check: no AI, with Undo, listed with the other tasks. */
+  const runCheck = async check => {
+    if (busyRef.current || !check?.operations?.length) return
+    const stamp = Date.now()
+    const turnId = `a${stamp}`
+    setPendingQuestion(null)
+    setTurns(current => [...current, { id: turnId, role: 'assistant', status: 'running', task: { featureId: check.id, label: check.title, engine: 'local', answers: [], startedAt: stamp }, steps: [], changes: [], fresh: true }].slice(-60))
+    await runInstant(turnId, check.title, { title: check.title, operations: check.operations, message: 'Fixed.' })
+  }
+
   /**
    * Start a task from the menu. log: [{ question, answer }] as the person saw them (for the Executed list).
    */
@@ -244,24 +276,7 @@ export default function useNimbusTurns({ turns, setTurns, adapter, available, en
         adapterRef.current.onAction?.(result.action)
         return
       }
-      if (!result?.operations?.length) { update(turnId, { status: 'done', text: result?.message || 'Nothing needed changing.', tone: 'neutral' }); settlePhase('idle'); return }
-      const before = adapterRef.current.snapshot()
-      const pagesBefore = pageCount()
-      startBusy(result.title)
-      const step = { id: 's1', title: result.title, status: 'pending' }
-      update(turnId, { steps: [step] })
-      try {
-        const outcome = await applyStep(turnId, step, result.operations)
-        update(turnId, { status: outcome.ok ? 'done' : 'error', text: outcome.ok ? (result.message || outcome.note) : outcome.note, tone: outcome.ok ? 'neutral' : 'warning' })
-        if (outcome.changed) {
-          await remember({ before, label: feature.label, turnId })
-          if (!result.operations.some(op => op.type === 'fit_one_page')) guardPages(turnId, pagesBefore, result.operations)
-        }
-        endBusy(outcome.changed ? 'done' : 'idle')
-      } catch (error) {
-        update(turnId, { status: 'error', text: error.message })
-        endBusy('error')
-      }
+      await runInstant(turnId, feature.label, result)
       return
     }
 
@@ -380,7 +395,7 @@ export default function useNimbusTurns({ turns, setTurns, adapter, available, en
 
   return {
     busy, phase, task, previewing, pendingQuestion, allowance, canUndo: undoCount > 0,
-    runFeature, stop, notice, reset, undoLast, closeTask, refreshAllowance, submitAnswer,
+    runFeature, runCheck, stop, notice, reset, undoLast, closeTask, refreshAllowance, submitAnswer,
     previewOption, applyOption, previewItem, applyItem, applyAll, askItem, cancelQuestion: () => setPendingQuestion(null)
   }
 }

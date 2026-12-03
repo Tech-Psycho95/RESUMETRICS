@@ -4,6 +4,7 @@ import { useTypewriter } from '../../nimbus/useTypewriter.js'
 import { taskIsOpen } from '../../nimbus/useNimbusTurns.js'
 import { findFont } from '../../editor/fontRegistry.js'
 import { answerFromSelection, choicesFor, featureAvailability, isProRun, questionsToAsk } from '../../../shared/nimbusFeatures.js'
+import ChecksList from './ChecksList.jsx'
 import './nimbus-guide.css'
 
 // Bloub states: idle, curious, exploring, thinking, processing, success, exclaim.
@@ -166,7 +167,7 @@ function FeatureCard({ feature, state, onPick }) {
 export default function NimbusChat({
   turns, busy, phase, task, available, unavailableText = 'Open a resume to use NIMBUS', greeting = null, actions = null,
   pro = false, onUpgrade = null, features = [], categories = [], featureContext = {}, suggested = [], selectionFeatures = [],
-  typedSuggestions = () => [], inputRef, documentNoun = 'resume', launch = null
+  typedSuggestions = () => [], inputRef, documentNoun = 'resume', launch = null, checks = null, onShowCheck = null
 }) {
   const sectionRef = useRef(null)
   const stageRef = useRef(null)
@@ -361,6 +362,8 @@ export default function NimbusChat({
         {lastNotice && <p className={`nimbus-msg is-nimbus${lastNotice.tone === 'warning' ? ' is-warning' : ''}`}>{lastNotice.text}</p>}
         <Allowance allowance={allowance} documentNoun={documentNoun} />
         {actions?.canUndo && !busy && <button type="button" className="nimbus-link nimbus-undo-last" onClick={undo}>Undo NIMBUS’s last change</button>}
+        {available && checks && <ChecksList checks={checks} busy={busy} onFix={check => actions?.runCheck(check)} onShow={path => onShowCheck?.(path)}
+          onTool={id => { const feature = byId.get(id); if (feature) pick(feature) }} />}
         <label className="nimbus-search">
           <svg viewBox="0 0 20 20" aria-hidden="true"><circle cx="9" cy="9" r="5.5" /><path d="m13.2 13.2 3.3 3.3" /></svg>
           <input type="search" value={query} onChange={event => setQuery(event.target.value)} placeholder={`Search ${features.length} features`} aria-label="Find a NIMBUS feature" disabled={!available} />

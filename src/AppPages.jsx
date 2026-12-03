@@ -57,6 +57,7 @@ import { runLocalFeature, SECTION_NAME_IDEAS } from './nimbus/localFeatures.js'
 import { RESUME_CATEGORIES, RESUME_FEATURES, featureForFinding } from '../shared/nimbusFeatures.js'
 import { greetingFor } from './nimbus/greeting.js'
 import { scoreResume } from '../shared/resumeLint.js'
+import { resumeChecks } from '../shared/resumeChecks.js'
 import ResumeMiniature from './components/ResumeMiniature.jsx'
 import AtsScorePanel from './components/AtsScorePanel.jsx'
 import { scanDraftResume, scanUploadedResume } from './utils/atsScan.js'
@@ -2148,6 +2149,31 @@ function MainPage() {
   nimbusResetRef.current = nimbus.reset
   // Free local checks and the strength score (shared/resumeLint.js): no AI, recomputed as the resume changes.
   const resumeStrength = useMemo(() => scoreResume(resumeData ?? {}), [resumeData])
+  // The Checks list: pages are counted once the template has laid the text out; spelling reports what it underlines.
+  const [canvasPages, setCanvasPages] = useState(null)
+  const [spellingCount, setSpellingCount] = useState(0)
+  useEffect(() => {
+    const timer = window.setTimeout(() => setCanvasPages(document.querySelectorAll('.studio-canvas .resume-page-document .resume-page-frame').length || null), 600)
+    return () => window.clearTimeout(timer)
+  }, [resumeData, resumePresentation, globalFontSize, selectedTemplateId, isEditorPage])
+  const checks = useMemo(() => {
+    const found = resumeData ? resumeChecks(resumeData, { sections: resumePresentation.sections, pages: canvasPages }) : []
+    return spellingCount ? [{ id: 'spelling', title: `${spellingCount} spelling or grammar ${spellingCount === 1 ? 'mistake' : 'mistakes'}`, detail: 'Underlined on the page. Click one to fix it.', impact: 'high', show: 'spelling' }, ...found] : found
+  }, [resumeData, resumePresentation.sections, canvasPages, spellingCount])
+  const showOnPage = path => {
+    const page = '.studio-canvas .resume-page-document'
+    if (path === 'spelling') {
+      const first = [...(globalThis.CSS?.highlights?.get('refile-spelling') ?? [])][0]
+      first?.startContainer.parentElement?.scrollIntoView({ block: 'center', behavior: 'smooth' })
+      return
+    }
+    const element = document.querySelector(`${page} [data-resume-path="${CSS.escape(path)}"]`)
+      ?? document.querySelector(`${page} [data-resume-element-id="section.${CSS.escape(path.split('.')[0])}.heading"]`)
+    if (!element) return
+    element.scrollIntoView({ block: 'center', behavior: 'smooth' })
+    element.classList.add('is-check-shown')
+    window.setTimeout(() => element.classList.remove('is-check-shown'), 1600)
+  }
   const jobMatch = useJobMatch({
     analysis, setAnalysis, draft: description, setDraft: setDescription,
     adapter: {
@@ -2440,6 +2466,8 @@ function MainPage() {
     typedSuggestions={nimbusTypedIdeas}
     launch={nimbusLaunch}
     documentNoun="resume"
+    checks={checks}
+    onShowCheck={showOnPage}
   />
   const aiRail = <AiRail
     nimbus={assistantEditor}
@@ -2494,7 +2522,7 @@ function MainPage() {
       {topBar}
       {hiddenInputs}
       <EditorShell left={aiRail} centre={resumeCanvas} right={formatPanel} leftLabel="AI tools" rightLabel="Format" />
-      <SpellingLayer root=".studio-canvas" resumeData={resumeData} onFix={handleManualResumeEdit} />
+      <SpellingLayer root=".studio-canvas" resumeData={resumeData} onFix={handleManualResumeEdit} onCount={setSpellingCount} />
     </div>
     {dialogs}
   </Shell>
