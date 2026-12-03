@@ -1,6 +1,16 @@
 # NIMBUS audit and rebuild plan
 
-Date: 2026-12-03. Status: **for review. Nothing in this plan is built.**
+Date: 2026-12-03. Status: **built the same day on the `rebrand` branch.**
+
+As built, differences from the plan below:
+
+- Removing the old features happened together with the merge into new tools (phases 3 and 4).
+- Free and Pro follow the proposal below. Pro is ₹75 a month or ₹599 a year; Lifetime ₹1,999.
+- O*NET data and the all-MiniLM model were not needed and are not included.
+- Resume-Matcher's verifier was not ported as code: the all-career fact check in `shared/factGuard.js` does that job.
+- A final clean-up pass removed redundant labels and badges across the app.
+- A vague claim with no number, name or listed ability can still get past the fact check. The person accepts every
+  change, which is the safeguard.
 
 ## Verdict
 
