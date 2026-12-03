@@ -54,7 +54,8 @@ The product name lives in `shared/brand.js`. Environment variables, storage keys
 | | |
 | --- | --- |
 | **Start your way** | Upload a PDF, Word or text resume, import from LinkedIn, or start from a blank page. |
-| **NIMBUS, the AI editor** | Select a bullet, a section or a single line and ask for a change. Every edit is checked against your resume first, so no new numbers, employers, dates or skills appear that you never gave. Bigger requests are shown as a plan of steps you can stop at any time. |
+| **NIMBUS, the AI editor** | A short list of checks that need no AI, plus a few tools: tailor to a job, interview me, add from my notes, improve bullets, summary and fit to one page. Every AI change is shown before and after, and is checked so no new numbers, employers, dates, skills or certificates appear that you never gave. |
+| **Spelling and grammar** | Underlined on the page as you work, checked in the browser with [Harper](https://github.com/Automattic/harper). |
 | **24 templates, 131 fonts** | Original layouts with full control over fonts, sizes, colours, spacing and alignment in the format panel. |
 | **Job tailoring** *(Pro)* | Paste a job post to get its keywords, a match score and one-click fixes for what your resume is missing. |
 | **Cover letters** | NIMBUS writes a letter from your resume and the job post, in the same design as your resume. |
@@ -104,7 +105,7 @@ Prices are in rupees and include GST. They live in `shared/plans.js` and `shared
 | Plan | Price | What you get |
 | --- | --- | --- |
 | Free | ₹0 | 2 resumes, NIMBUS, templates, cover letters, evidence check, export |
-| Pro | ₹299/month, ₹2,399/year or ₹4,999 lifetime | Unlimited resumes, job tailoring and the job tracker |
+| Pro | ₹75/month, ₹599/year or ₹1,999 lifetime | Unlimited resumes, every NIMBUS tool, job tailoring and the job tracker |
 | Hiring (free) | ₹0 | 2 job openings in total (deleting one doesn't give it back), 5 resumes each |
 | Hiring Pro | ₹999/month or ₹9,599/year | Unlimited job openings, 50 resumes each |
 

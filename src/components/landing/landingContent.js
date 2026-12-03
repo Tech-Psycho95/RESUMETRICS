@@ -10,12 +10,12 @@ export const stats = [
 ]
 
 // The NIMBUS sky: one cloud per thing NIMBUS does, a few words each (the editor's own behaviour: every edit is checked
-// against the resume, it works on the selection, shows its steps, asks when a request is unclear, applies a suggestion
+// against the resume, it works on the selection, shows before and after, asks when a request is unclear, applies a suggestion
 // in one press and writes cover letters). Keep them short: the cloud is the explanation.
 export const nimbusClouds = [
   'Never invents a fact',
   'Edits what you select',
-  'Shows its plan',
+  'Shows before and after',
   'Asks, never guesses',
   'One press to apply',
   'Writes your letters'
