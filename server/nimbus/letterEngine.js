@@ -34,7 +34,7 @@ OPERATIONS (paragraph indexes are 0-based, exactly as in LETTER)
 Text may contain [b]..[/b], [i]..[/i], [u]..[/u], [s]..[/s] marks the user added; keep them when rewording.
 
 WHAT A GREAT COVER LETTER IS (follow this)
-- Structure: Opening, Proof (1–2 paragraphs), Fit, Closing. 3–4 short paragraphs, 250–400 words in total, always under one page.
+- Structure: Opening, Proof (1–2 paragraphs), Fit, Closing. 3–4 short paragraphs, 180–300 words in total, always under one page.
 - Opening: name the exact role, say how or why you found it when the user says so, and give ONE key qualification plus real enthusiasm. Never start with "I am writing to apply…", "To whom it may concern" or "My name is".
 - Proof: match the strongest skills and the MEASURABLE results already in the resume to what the JOB asks for. Show how the user's background solves the company's problem. You may cite a result once, but never as a bare restatement of a resume bullet ("I cut load time by 40% by caching API responses."): add who it helped or what it shows about fitting THIS job.
 - Fit: why THIS company, in one specific sentence. Use only facts from JOB or the user's own words. If you have no such fact, ask (mode question), e.g. "What drew you to {company}?" — never invent company facts, products, values or news.

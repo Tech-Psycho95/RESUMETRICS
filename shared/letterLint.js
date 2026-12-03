@@ -3,7 +3,7 @@
 import { stripMarks } from '../src/editor/inlineMarks.js'
 import { countWords } from './letterModel.js'
 
-export const WORD_RANGE = { min: 150, ideal: [250, 400], max: 450 }
+export const WORD_RANGE = { min: 150, ideal: [180, 300], max: 450 }
 
 const GENERIC_OPENERS = [
   /^\s*to whom it may concern/i,
@@ -80,7 +80,7 @@ export function lintLetter({ paragraphs = [], recipient = {}, role = '', company
     { id: 'result', label: 'Includes a measurable result', status: !hasText ? 'fail' : status(true, MEASURE.test(rest)), detail: 'Add one result with a number from your resume.', fix: 'Add one measurable result from my resume to the proof paragraph.' },
     { id: 'why', label: 'Says why this company', status: !hasText ? 'fail' : status(true, countWords(fit) >= 12 || (Boolean(companyName) && includes(rest, companyName) && filled.length > 2)), detail: 'One specific sentence on why you chose them.', fix: `Add a short paragraph on why I want to work at ${companyName || 'this company'}.` },
     { id: 'action', label: 'Ends with a call to action', status: !hasText ? 'fail' : status(true, CALL_TO_ACTION.test(stripMarks(closing))), detail: 'Thank them and ask for a conversation.', fix: 'Rewrite my closing paragraph to thank them and ask for a conversation.' },
-    { id: 'length', label: 'Fits one page (150–450 words)', status: !hasText ? 'fail' : status(true, total >= WORD_RANGE.min && total <= WORD_RANGE.max), detail: `${total} words. Aim for 250–400.`, fix: total > WORD_RANGE.max ? 'Shorten the letter to about 350 words.' : 'Expand the letter to about 300 words using details from my resume.' },
+    { id: 'length', label: 'Fits one page (150–450 words)', status: !hasText ? 'fail' : status(true, total >= WORD_RANGE.min && total <= WORD_RANGE.max), detail: `${total} words. Aim for 180–300.`, fix: total > WORD_RANGE.max ? 'Shorten the letter to about 250 words.' : 'Expand the letter to about 220 words using details from my resume.' },
     { id: 'original', label: 'Adds to your resume, not repeats it', status: !hasText ? 'unknown' : status(true, copied.length === 0 && !HOLLOW_PHRASES.test(all)), detail: copied.length ? 'Some sentences repeat your resume. Say why they matter for this job.' : 'Drop hollow phrases like “team player”.', fix: 'Reword sentences that repeat my resume so they explain why the result matters for this job.' }
   ]
   const counted = checks.filter(check => check.status !== 'unknown')

@@ -34,6 +34,12 @@ https://github.com/mzupan/tech-resume (`references/interview.md`, MIT License,
 `licenses/TECH_RESUME_MIT.txt`) and https://github.com/vignzpie/resume-agent-skills
 (MIT License, `licenses/RESUME_AGENT_SKILLS_MIT.txt`), rewritten for every career.
 
+## tech-resume (cover letter shape)
+
+The length and shape of cover letters (180 to 300 words, one story, a plain next step) follow
+https://github.com/mzupan/tech-resume (`references/cover-letter.md`, MIT License,
+`licenses/TECH_RESUME_MIT.txt`).
+
 ## Simple Icons
 
 Brand logos in the Links section come from the `simple-icons` package
