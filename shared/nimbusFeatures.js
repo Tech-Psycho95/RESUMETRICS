@@ -410,6 +410,14 @@ export function checkAnswers(feature, raw = {}, ctx = {}) {
   return { answers, labels }
 }
 
+/**
+ * The person's own words in a run's answers: what they typed. The prompt built around them is ours and is never
+ * treated as a source of facts (it names tools and verbs as examples).
+ */
+export const personWords = (feature, answers = {}) => (feature.questions ?? [])
+  .filter(question => question.kind === 'text' || question.allowTyped)
+  .map(question => answers[question.id]).filter(Boolean)
+
 /** The request the model sees for one feature run. */
 export const featureInstruction = (feature, answers, labels) => feature.prompt?.(answers, labels) ?? feature.label
 

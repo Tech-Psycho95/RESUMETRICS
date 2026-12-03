@@ -9,7 +9,7 @@ import { lintResume, summarizeFindings } from '../../shared/resumeLint.js'
 import { BRAND } from '../../shared/brand.js'
 import { NimbusPlanError } from '../../shared/nimbusPlan.js'
 import { fingerprint } from '../../shared/nimbusResumeOps.js'
-import { featureInstruction } from '../../shared/nimbusFeatures.js'
+import { featureInstruction, personWords } from '../../shared/nimbusFeatures.js'
 
 const catalogue = JSON.parse(readFileSync(new URL('../../src/fonts/fontCatalogue.json', import.meta.url), 'utf8'))
 const fontIds = new Set(catalogue.map(font => font.id))
@@ -293,10 +293,11 @@ export async function planNimbusTurn({ instruction: plain = '', context, onAttem
   const userMessages = (Array.isArray(context.conversation) ? context.conversation : []).filter(message => message.role === 'user').map(message => message.text)
   const pages = Number.isInteger(context.style?.pages) ? context.style.pages : null
   const findings = lintResume(resumeData, { pages })
+  const theirWords = featureRun ? [...personWords(featureRun, run.answers), run.followUpAnswer ?? '', run.labels?.jobTitle ?? ''] : [instruction]
   const templateIds = new Set((Array.isArray(context.templates) ? context.templates : []).map(template => template?.id).filter(Boolean))
   const validationContext = {
     resumeData,
-    sourceText: sourceTextOf(resumeData, instruction, userMessages),
+    sourceText: sourceTextOf(resumeData, theirWords, userMessages),
     elementIds: new Set((context.elements ?? []).map(element => element.id)),
     fontIds,
     bodyFontIds,

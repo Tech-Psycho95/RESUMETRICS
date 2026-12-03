@@ -7,7 +7,7 @@ import { MAX_STEPS } from '../../shared/nimbusPlan.js'
 import { validateLetterTurn } from '../../shared/letterPlan.js'
 import { applyLetterOperations, createLetter, countWords, roleOf, salutationOf } from '../../shared/letterModel.js'
 import { checkFeatureTurn, featureBlock, friendlyNimbusError } from './nimbusEngine.js'
-import { featureInstruction } from '../../shared/nimbusFeatures.js'
+import { featureInstruction, personWords } from '../../shared/nimbusFeatures.js'
 import { BRAND } from '../../shared/brand.js'
 
 export const LETTER_SYSTEM_PROMPT = `You are NIMBUS, the writing assistant inside the ${BRAND.name} cover letter editor. You write and edit the CONTENT of one cover letter: the recipient, greeting, paragraphs and sign-off. You do not change fonts, colours, sizes, paper or layout (the user does that in the Format panel), and you do not edit the resume itself except the header facts that print on the letter.
@@ -129,7 +129,7 @@ export async function planLetterTurn({ instruction: plain = '', context, onAttem
   const validationContext = {
     letter,
     resumeData,
-    sourceText: sourceTextOf(resumeData, instruction, userMessages, job ? [job.title, job.company, job.text] : [], letter.recipient, letter.role, letter.subject, letter.paragraphs.map(paragraph => paragraph.text)),
+    sourceText: sourceTextOf(resumeData, featureRun ? [...personWords(featureRun, run.answers), run.followUpAnswer ?? ''] : instruction, userMessages, job ? [job.title, job.company, job.text] : [], letter.recipient, letter.role, letter.subject, letter.paragraphs.map(paragraph => paragraph.text)),
     simulate: (current, operation) => applyLetterOperations({ letter: current, resumeData }, [operation]).letter
   }
   const { value, model, repaired } = await runStructuredTask({

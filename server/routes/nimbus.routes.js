@@ -119,7 +119,9 @@ export function createNimbusRouter({ users = userStore, usage = nimbusUsageStore
         task = tasks.get(body.taskId)
         if (!task || task.uid !== uid || task.document !== document || now() - task.at > TASK_TTL_MS) throw new RequestError(410, 'task_expired', 'This task has ended. Start it again from the NIMBUS menu.')
         if (task.followUps >= MAX_FOLLOW_UPS) throw new RequestError(429, 'follow_up_limit', 'This task has had all its follow-ups. Start it again from the menu.')
-        run = { feature: task.feature, answers: task.answers, labels: task.labels, followUp: followUpText(task, body.followUp) }
+        // Only what the person answered counts as a new fact; NIMBUS's own question or suggestion does not.
+        const followUpAnswer = typeof body.followUp?.answer === 'string' ? body.followUp.answer : ''
+        run = { feature: task.feature, answers: task.answers, labels: task.labels, followUp: followUpText(task, body.followUp), followUpAnswer }
       } else {
         if (typeof body.instruction === 'string') throw new RequestError(400, 'menu_only', 'NIMBUS works from its menu now: pick a feature and answer its questions.')
         const feature = findFeature(document, body.feature)

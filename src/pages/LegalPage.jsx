@@ -5,7 +5,7 @@ import { BRAND } from '../../shared/brand.js'
 
 // The Privacy Policy and Terms of Service. They describe what this code actually does with data (server/db/*,
 // server/routes/*, the AI and job-search providers). Update them together with any change to what is stored or shared.
-export const LEGAL_UPDATED = '17 November 2026'
+export const LEGAL_UPDATED = '3 December 2026'
 // Where privacy and account requests go. Set VITE_LEGAL_CONTACT_EMAIL for the deployment; without it, requests go
 // through the project's issue tracker, asking people to leave personal details out of the public issue.
 const CONTACT_EMAIL = import.meta.env.VITE_LEGAL_CONTACT_EMAIL || ''
@@ -44,7 +44,7 @@ function Privacy() {
     <ul>
       <li>To provide the features you ask for: saving and designing resumes, AI writing and import, evidence checks, job tailoring and search, and resume screening.</li>
       <li>To keep accounts secure and the service available (sign-in checks, rate limits, fair-use limits, error logs).</li>
-      <li>We do not sell personal data, use it for advertising, or use your resumes to train AI models.</li>
+      <li>We do not sell personal data, use it for advertising, or train our own AI models on your resumes. The backup AI provider below has its own terms.</li>
     </ul>
 
     <h2>Who processes it for us</h2>
@@ -52,6 +52,7 @@ function Privacy() {
       <li><b>Google Firebase</b> (authentication and the Cloud Firestore database).</li>
       <li><b>Vercel</b> (hosting of the website and the API).</li>
       <li><b>Groq</b> (AI model inference): the text needed for an AI request, such as resume text or a job post, is sent to the model and the answer comes back to us.</li>
+      <li><b>Google Gemini</b> (backup AI model, used only when Groq is busy): the same text is sent to it. We use Google’s free service for this, under which Google may use what is sent to improve its products and people at Google may review it.</li>
       <li><b>GitHub</b>, only if you connect it.</li>
       <li><b>OpenWeb Ninja (JSearch), context.dev and Tavily</b> for job search: they receive search terms built from your resume (role, location, skills), not your contact details.</li>
     </ul>
