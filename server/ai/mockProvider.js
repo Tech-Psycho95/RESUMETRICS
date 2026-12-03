@@ -67,7 +67,7 @@ function featureTurn(featureId, prompt, resume, itemIndex) {
     const first = resume?.experience?.[0] ?? {}
     return { mode: 'edit', message: 'Mock NIMBUS wrote your summary.', steps: [{ title: 'Write your summary', operations: [{ type: 'set_field', target: 'summary', value: [first.role && first.company ? `${first.role} at ${first.company}` : first.role, first.bullets?.[0]].filter(Boolean).join('. ') || 'Developer' }] }] }
   }
-  if (featureId === 'interview') {
+  if (featureId === 'find-results') {
     if (/My answer:/.test(request)) {
       const answer = request.match(/My answer: (.+?)\.? (?:Make that change|$)/m)?.[1] ?? 'Helped more people'
       return { mode: 'edit', message: 'Mock NIMBUS added your answer.', steps: [{ title: 'Add a bullet', operations: [{ type: 'append_bullets', section: 'experience', itemIndex: 0, values: [answer] }] }] }

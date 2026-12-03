@@ -29,6 +29,7 @@ function Privacy() {
       <li><b>Imported files:</b> PDF, Word or LinkedIn exports are read in your browser; only the text is sent to our server to turn it into resume fields. The files themselves are not stored.</li>
       <li><b>GitHub (optional):</b> if you connect GitHub, the installation id, your GitHub username and avatar, and the results of evidence scans of the repositories you allowed. Access tokens are created when needed and never stored.</li>
       <li><b>Job tools (Pro):</b> the job posts you paste for tailoring, your job searches and the jobs you save.</li>
+      <li><b>Mock interviews:</b> your answers as text, their scores and feedback, kept until you delete them. If you answer by voice, the recording is turned into text and we do not keep the audio.</li>
       <li><b>Usage:</b> daily counts of AI requests and tokens per account, used to enforce fair-use limits.</li>
     </ul>
 
@@ -51,7 +52,7 @@ function Privacy() {
     <ul>
       <li><b>Google Firebase</b> (authentication and the Cloud Firestore database).</li>
       <li><b>Vercel</b> (hosting of the website and the API).</li>
-      <li><b>Groq</b> (AI model inference): the text needed for an AI request, such as resume text or a job post, is sent to the model and the answer comes back to us.</li>
+      <li><b>Groq</b> (AI model inference): the text needed for an AI request, such as resume text or a job post, is sent to the model and the answer comes back to us. A voice answer in a mock interview is sent to Groq to be turned into text.</li>
       <li><b>Google Gemini</b> (backup AI model, used only when Groq is busy): the same text is sent to it. We use Google’s free service for this, under which Google may use what is sent to improve its products and people at Google may review it.</li>
       <li><b>GitHub</b>, only if you connect it.</li>
       <li><b>OpenWeb Ninja (JSearch), context.dev and Tavily</b> for job search: they receive search terms built from your resume (role, location, skills), not your contact details.</li>

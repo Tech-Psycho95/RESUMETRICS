@@ -9,7 +9,7 @@ const Check = () => <svg className="plan-check" viewBox="0 0 20 20" aria-hidden=
 const Dash = () => <svg className="plan-dash" viewBox="0 0 20 20" aria-hidden="true"><path d="M6 10h8" /></svg>
 
 const FREE_FEATURES = [`${FREE_RESUME_LIMIT} resumes`, 'Every template', 'Checks and spelling, unlimited', `${AI_EDITS_PER_RESUME.free} NIMBUS AI edits per resume`, 'Summary, bullets and your notes written up', 'Cover letters', 'GitHub evidence check', 'PDF, Word and text export']
-const PRO_FEATURES = ['Unlimited resumes', `${AI_EDITS_PER_RESUME.pro} NIMBUS AI edits per resume`, 'Tailor to a job, with before and after', 'Interview me: the results you leave out', 'A cover letter written for the job', 'Job tracker: openings from LinkedIn, Naukri, Indeed and more', 'Every opening ranked against your resume', 'Application board from saved to offer']
+const PRO_FEATURES = ['Unlimited resumes', `${AI_EDITS_PER_RESUME.pro} NIMBUS AI edits per resume`, 'Tailor to a job, with before and after', 'Find my results: what your bullets leave out', 'A cover letter written for the job', 'Job tracker: openings from LinkedIn, Naukri, Indeed and more', 'Every opening ranked against your resume', 'Application board from saved to offer']
 const LIFETIME_FEATURES = ['Everything in Pro, for good', 'One payment, no renewals', 'Every Pro feature we add later']
 
 const COMPARE = [
@@ -18,7 +18,7 @@ const COMPARE = [
   ['NIMBUS AI edits per resume (its cover letter shares them)', `${AI_EDITS_PER_RESUME.free}`, `${AI_EDITS_PER_RESUME.pro}`],
   ['Checks, spelling and page fitting', 'Unlimited', 'Unlimited'],
   ['Summary, add from notes, improve a bullet or a role', true, true],
-  ['Interview me, every bullet at once, cuts to one page', false, true],
+  ['Find my results, every bullet at once, cuts to one page', false, true],
   ['Cover letter: rewrite or add a paragraph', true, true],
   ['Cover letter: write or rewrite the whole letter', false, true],
   ['NIMBUS requests per day (safety cap)', '20', '150'],
