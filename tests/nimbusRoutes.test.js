@@ -89,7 +89,7 @@ try {
 
   // Letters use the same mechanics and share the resume's count.
   const written = await call('pro', { feature: 'letter-write', answers: { tone: 'Warm' } }, { document: 'letter' })
-  assert.equal(written.done.usage.used, 2)
+  assert.equal(written.done.usage.used, 3, 'the interview counted once, its answer not again')
   assert.equal((await call('free', { feature: 'letter-write', answers: { tone: 'Warm' } }, { document: 'letter' })).status, 403)
 
   // An unsaved resume can't be counted, and the allowance runs out at the plan's limit.
