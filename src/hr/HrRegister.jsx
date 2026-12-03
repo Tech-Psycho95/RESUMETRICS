@@ -60,7 +60,6 @@ export default function HrRegister() {
 
     <section className="hr-login-main">
       <form className="hr-login-form hr-register-form" onSubmit={step === 1 ? next : submit} noValidate>
-        <p className="hr-eyebrow">Create an HR account</p>
         <ol className="hr-stepper" aria-label="Sign-up steps">
           <li className={step === 1 ? 'is-current' : 'is-done'} aria-current={step === 1 ? 'step' : undefined}><span>1</span>About you</li>
           <li className={step === 2 ? 'is-current' : ''} aria-current={step === 2 ? 'step' : undefined}><span>2</span>Your company</li>

@@ -78,10 +78,9 @@ export default function ResumeStartOptions({ onImport, onFile, onCreate, onImpor
   }
 
   return <section className="resume-start-options" aria-label="Start a resume">
-    <div className="resume-start-intro"><h2>Choose how you want to begin.</h2></div>
     <div className="resume-start-grid">
       <article className="resume-start-card import-start-card">
-        <div className="start-card-heading"><h3>Upload your resume</h3><span>Recommended</span></div>
+        <div className="start-card-heading"><h3>Upload your resume</h3></div>
         <div
           className={`upload-dropzone${dragging ? ' is-dragging' : ''}${selectedFile ? ' is-compact' : ''}`}
           onDragEnter={event => { event.preventDefault(); setDragging(true) }}

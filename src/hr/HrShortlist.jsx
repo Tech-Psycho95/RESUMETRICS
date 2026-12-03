@@ -96,7 +96,7 @@ export default function HrShortlist() {
     : 'Candidates you shortlist in any opening appear here with their contact details.'
 
   return <div className="hr-page">
-    <PageHeader eyebrow="Hiring pipeline" title="Shortlisted" lede={lede}>
+    <PageHeader title="Shortlisted" lede={lede}>
       {all.length > 0 && <button className="hr-btn hr-btn--ghost" type="button" disabled={!emails.length} onClick={() => copy(emails.join(', '), emails.length === 1 ? 'Email' : `${emails.length} emails`)}
         title="Copy the email addresses of everyone in view">
         <Icon name="copy" />Copy {emails.length === 1 ? 'email' : `${emails.length} emails`}

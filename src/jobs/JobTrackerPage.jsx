@@ -258,7 +258,6 @@ function LockedTracker() {
   return <div className="jobs-page">
     <section className="jobs-hero is-locked">
       <div className="jobs-hero-copy">
-        <span className="jobs-eyebrow">Career tools · Pro</span>
         <h1>The job tracker is part of Pro</h1>
         <p>It reads your latest resume, searches LinkedIn, Naukri, Indeed and more, ranks every opening by how well you fit, and keeps your applications on one board.</p>
         <button type="button" className="btn btn-primary jobs-locked-cta" onClick={() => navigate('/plan')}>See plans</button>
@@ -470,7 +469,6 @@ export default function JobTrackerPage() {
   return <div className="jobs-page">
     <section className="jobs-hero">
       <div className="jobs-hero-copy">
-        <span className="jobs-eyebrow">Career tools · Job tracker</span>
         <h1>Openings that fit <em>your resume</em></h1>
         <p>We search LinkedIn, Naukri, Indeed, Glassdoor and more with your role and skills, then rank every opening by how well you match.</p>
       </div>

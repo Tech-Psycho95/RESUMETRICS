@@ -90,7 +90,7 @@ export default function HrOpeningForm() {
 
   return <div className="hr-page">
     <Link className="hr-back" to={back}><Icon name="back" />{editing ? 'Back to the opening' : 'Job openings'}</Link>
-    <PageHeader eyebrow={editing ? 'Edit opening' : 'New opening'} title={editing ? form.title || 'Edit the job' : 'Describe the job'} lede="Resumes in this opening are scored only against what you write here." />
+    <PageHeader title={editing ? form.title || 'Edit the job' : 'Describe the job'} lede="Resumes in this opening are scored only against what you write here." />
 
     <form className="hr-form-grid" onSubmit={submit} noValidate>
       <div className="hr-panel hr-form">

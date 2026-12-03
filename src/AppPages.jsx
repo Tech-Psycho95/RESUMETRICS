@@ -683,7 +683,7 @@ function DashboardPage() {
           {selectedProject && health.missing.length > 0 && <span className="dashboard-health-next"><b>Next step</b>{health.missing[0].tip}</span>}
         </div>
 
-        <ul className="dashboard-health-stages" aria-label="Progress">
+        {selectedProject && <ul className="dashboard-health-stages" aria-label="Progress">
           {progressStages.map(stage => <li key={stage.key}>
             <span className="dashboard-health-stage-icon" aria-hidden="true"><Icon name={stage.icon} size={18} /></span>
             <span className="dashboard-health-stage-body">
@@ -691,7 +691,7 @@ function DashboardPage() {
               <span className="dashboard-health-stage-bar" role="progressbar" aria-label={stage.label} aria-valuemin={0} aria-valuemax={100} aria-valuenow={stage.value}><span style={{ width: `${stage.value}%` }} /></span>
             </span>
           </li>)}
-        </ul>
+        </ul>}
 
         <figure className="dashboard-health-preview" aria-hidden="true">
           <div className="dashboard-health-paper">
@@ -857,7 +857,6 @@ function HelpPage() {
   return <Shell>
     <div className="help-page">
       <section className="help-hero">
-        <span className="help-hero-eyebrow">Help & support</span>
         <h1>Hi! How can we help you?</h1>
         <form className="help-search" role="search" onSubmit={event => { event.preventDefault(); articlesRef.current?.scrollIntoView({ behavior: 'smooth', block: 'start' }) }}>
           <label className="visually-hidden" htmlFor="help-search-input">Search help articles</label>
@@ -2348,7 +2347,7 @@ function MainPage() {
   </Shell>
 
   if (!isStepPage) return <Shell>
-    <header className="page-header"><div><span className="eyebrow">Workspace</span><h1>Start a resume.</h1></div></header>
+    <header className="page-header"><div><h1>Start a resume.</h1></div></header>
     <div className="workspace-grid setup-mode">
       <section className="resume-canvas panel">
         {hiddenInputs}

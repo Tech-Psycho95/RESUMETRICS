@@ -11,7 +11,6 @@ export default function LetterDetails({ letter, onChange, jobText, onJobTextChan
   const recipient = letter.recipient
   const canUseJob = detected && (detected.title || detected.company)
   return <div className="fp letter-details">
-    <header className="fp-head"><h2>Details</h2><div className="fp-scope"><b>Cover letter</b></div></header>
 
     <section className="fp-group">
       <h3>Job post <small className="letter-optional">optional</small></h3>

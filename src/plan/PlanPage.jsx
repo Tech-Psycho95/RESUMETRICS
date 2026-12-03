@@ -53,7 +53,6 @@ export default function PlanPage() {
 
   return <div className="plan-page">
     <header className="plan-head">
-      <span className="plan-pill"><i aria-hidden="true" />Plans and pricing</span>
       <h1>Build for free. Go Pro for the job hunt.</h1>
       <p>Start with {FREE_RESUME_LIMIT} free resumes. Pro adds job tailoring and a job tracker that finds openings matched to your resume. Prices in rupees, GST included.</p>
       {!loading && <div className="plan-status" role="status">
@@ -76,7 +75,6 @@ export default function PlanPage() {
       </article>
 
       <article className="plan-card is-pro" aria-labelledby="plan-pro">
-        <span className="plan-ribbon">Most popular</span>
         <div className="plan-card-top">
           <div className="plan-card-title">
             <h2 id="plan-pro">Pro</h2>
@@ -101,7 +99,6 @@ export default function PlanPage() {
           <h2 id="plan-lifetime">Lifetime</h2>
           <p className="plan-tagline">Pay once, keep Pro</p>
           <p className="plan-price"><span className="plan-currency">₹</span><strong>{formatRupees(PRICES.lifetime)}</strong><span className="plan-per">once</span></p>
-          <p className="plan-note">About two years of yearly Pro</p>
         </div>
         <button type="button" className="plan-cta is-light" disabled={currentTerm === 'lifetime'} onClick={() => choose('Lifetime')}>{currentTerm === 'lifetime' ? 'Your plan' : 'Get Lifetime'}</button>
         <ul className="plan-features">{LIFETIME_FEATURES.map(item => <li key={item}><Check />{item}</li>)}</ul>
