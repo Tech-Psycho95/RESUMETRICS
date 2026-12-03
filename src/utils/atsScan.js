@@ -44,8 +44,15 @@ function compact(result) {
 const unreadablePages = metadata => [...(metadata?.warnings ?? []).join(' ').matchAll(/No selectable text was found on pages? ([\d, ]+)/g)]
   .flatMap(match => match[1].split(',').map(value => Number.parseInt(value, 10))).filter(Number.isFinite)
 
-/** An uploaded file's resume: what the file and its text show. Layout and fonts of a file are not known, so those rules stay out. */
+/** False when part of the file never reached the result: pages without text, or a read the AI could not finish. */
+export const readInFull = metadata => !metadata || (metadata.isCompleteParse !== false && (!metadata.extractionMethod || metadata.extractionMethod === 'ai'))
+
+/**
+ * An uploaded file's resume: what the file and its text show. Layout and fonts of a file are not known, so those rules
+ * stay out. null when the file was not read in full: there is no honest score for half a resume.
+ */
 export function scanUploadedResume(resumeData, { metadata, fileName, text } = {}) {
+  if (!readInFull(metadata)) return null
   const type = metadata?.fileType
   return compact(evaluateAts(resumeData, {
     file: { type, name: fileName, textLayer: type === 'pdf' ? (metadata?.rawCharCount ?? 1) >= 100 : undefined, unreadablePages: unreadablePages(metadata), encrypted: false },

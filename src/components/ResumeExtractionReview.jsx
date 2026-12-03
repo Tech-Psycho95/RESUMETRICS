@@ -107,6 +107,8 @@ export default function ResumeExtractionReview({ resumeData, uploadedFileName, p
     .filter(([, items]) => items.length)
   const parseWarnings = [...(parseMetadata?.warnings ?? []), ...(parseMetadata?.errors ?? [])].filter(Boolean)
   const needsParseReview = parseMetadata && (!parseMetadata.isCompleteParse || parseWarnings.length > 0)
+  const missed = parseMetadata?.check?.missed ?? []
+  const unverified = parseMetadata?.check?.unverified ?? []
 
   return <section className="extraction-review" aria-label="Extracted resume details">
     <header className="extraction-identity">
@@ -115,7 +117,12 @@ export default function ResumeExtractionReview({ resumeData, uploadedFileName, p
       {hasText(resumeData.headline) && <p className="extraction-headline">{resumeData.headline}</p>}
     </header>
 
-    {needsParseReview && <p className="extraction-warning" role="status">Part of this file could not be read. {parseWarnings.join(' · ')} Check the details below before you continue.</p>}
+    {needsParseReview && <p className="extraction-warning" role="status">Part of this file could not be read. {parseWarnings.join(' · ')} Check the details below before you continue. It has not been scored.</p>}
+    {missed.length > 0 && <div className="extraction-warning" role="status">
+      <p>{parseMetadata.check.missedCount === 1 ? 'One line of your file is' : `${parseMetadata.check.missedCount} lines of your file are`} not in the details below. Add anything that matters in the editor.</p>
+      <ul>{missed.map(line => <li key={line}>{line}</li>)}</ul>
+    </div>}
+    {unverified.length > 0 && <p className="extraction-warning" role="status">Check these, which could not be matched to your file: {unverified.join(' · ')}</p>}
 
     <div className="extraction-sections">
       <ReviewSection label="Contact details" empty={!hasContact}>
