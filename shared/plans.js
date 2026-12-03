@@ -15,6 +15,9 @@ export const COUNTED_DELETE_PERCENT = 75
  * with a result is one edit; checks, spelling and page fitting never count. See shared/nimbusFeatures.js.
  */
 export const AI_EDITS_PER_RESUME = Object.freeze({ free: 5, pro: 30 })
+
+/** Mock interviews a month. Free gets quick ones only; Pro and Lifetime are capped because each costs real AI use. */
+export const INTERVIEWS_PER_MONTH = Object.freeze({ free: 1, pro: 8 })
 export const aiEditLimit = pro => pro ? AI_EDITS_PER_RESUME.pro : AI_EDITS_PER_RESUME.free
 
 export const PRO_FEATURES = Object.freeze({

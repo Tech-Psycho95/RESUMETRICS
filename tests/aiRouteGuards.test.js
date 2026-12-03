@@ -54,8 +54,19 @@ for (const route of aiRoutes) {
     assert.ok(hr.indexOf('router.use(auth.requireHr)') < hr.indexOf("router.post('/openings/:openingId/candidates',"), 'HR uploads need an HR session')
     continue
   }
-  const line = mountOf(base === 'github' ? 'createGitHubRouter' : `${base}Routes`)
+  const factory = { github: 'createGitHubRouter', interview: 'createInterviewRouter' }[base]
+  const line = mountOf(factory ?? `${base}Routes`)
   assert.ok(line, `${route} must be mounted in server/index.js`)
+  if (base === 'interview') {
+    // No daily token cap, so an interview is never cut off halfway: a monthly allowance and a cap on answer
+    // attempts bound it instead.
+    for (const guard of ['requireUser', 'userAiLimits', 'trackAiUsage']) assert.ok(line.includes(guard), `The mock interview must get ${guard}`)
+    const interview = readFileSync(resolve(root, route), 'utf8')
+    for (const step of ['prepare', 'answer']) assert.ok(interview.includes(`router.post('/:id/${step}', ...aiGuard,`), `${step} must run aiGuard`)
+    assert.match(interview, /store\.take\(/, 'starting an interview takes from the monthly allowance')
+    assert.match(interview, /MAX_ATTEMPTS/, 'answering again is limited')
+    continue
+  }
   if (base === 'github') {
     for (const guard of ['userAiLimits', 'enforceDailyTokenBudget', 'trackAiUsage']) assert.ok(line.includes(guard), `GitHub evidence scan must get ${guard}`)
     const github = readFileSync(resolve(root, route), 'utf8')

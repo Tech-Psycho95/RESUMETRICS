@@ -1,15 +1,15 @@
 import { useEffect, useState } from 'react'
 import { usePlan } from '../context/PlanContext.jsx'
 import { useAuth } from '../context/AuthContext.jsx'
-import { AI_EDITS_PER_RESUME, COUNTED_DELETE_PERCENT, FREE_RESUME_LIMIT, PRICES, YEARLY_SAVING_PERCENT, formatRupees } from '../../shared/plans.js'
+import { AI_EDITS_PER_RESUME, COUNTED_DELETE_PERCENT, FREE_RESUME_LIMIT, INTERVIEWS_PER_MONTH, PRICES, YEARLY_SAVING_PERCENT, formatRupees } from '../../shared/plans.js'
 import NimbusPlanVisual from './NimbusPlanVisual.jsx'
 import './plan.css'
 
 const Check = () => <svg className="plan-check" viewBox="0 0 20 20" aria-hidden="true"><path d="m5 10.5 3.2 3.2L15 6.8" /></svg>
 const Dash = () => <svg className="plan-dash" viewBox="0 0 20 20" aria-hidden="true"><path d="M6 10h8" /></svg>
 
-const FREE_FEATURES = [`${FREE_RESUME_LIMIT} resumes`, 'Every template', 'Checks and spelling, unlimited', `${AI_EDITS_PER_RESUME.free} NIMBUS AI edits per resume`, 'Summary, bullets and your notes written up', 'Cover letters', 'GitHub evidence check', 'PDF, Word and text export']
-const PRO_FEATURES = ['Unlimited resumes', `${AI_EDITS_PER_RESUME.pro} NIMBUS AI edits per resume`, 'Tailor to a job, with before and after', 'Find my results: what your bullets leave out', 'A cover letter written for the job', 'Job tracker: openings from LinkedIn, Naukri, Indeed and more', 'Every opening ranked against your resume', 'Application board from saved to offer']
+const FREE_FEATURES = [`${FREE_RESUME_LIMIT} resumes`, 'Every template', 'Checks and spelling, unlimited', `${AI_EDITS_PER_RESUME.free} NIMBUS AI edits per resume`, 'Summary, bullets and your notes written up', 'Cover letters', 'GitHub evidence check', `${INTERVIEWS_PER_MONTH.free} quick mock interview a month`, 'PDF, Word and text export']
+const PRO_FEATURES = ['Unlimited resumes', `${AI_EDITS_PER_RESUME.pro} NIMBUS AI edits per resume`, 'Tailor to a job, with before and after', `${INTERVIEWS_PER_MONTH.pro} mock interviews a month, scored answer by answer`, 'A cover letter written for the job', 'Job tracker: openings from LinkedIn, Naukri, Indeed and more', 'Every opening ranked against your resume', 'Application board from saved to offer']
 const LIFETIME_FEATURES = ['Everything in Pro, for good', 'One payment, no renewals', 'Every Pro feature we add later']
 
 const COMPARE = [
@@ -18,12 +18,13 @@ const COMPARE = [
   ['NIMBUS AI edits per resume (its cover letter shares them)', `${AI_EDITS_PER_RESUME.free}`, `${AI_EDITS_PER_RESUME.pro}`],
   ['Checks, spelling and page fitting', 'Unlimited', 'Unlimited'],
   ['Summary, add from notes, improve a bullet or a role', true, true],
-  ['Find my results, every bullet at once, cuts to one page', false, true],
+  ['Every bullet at once, cuts to one page', false, true],
   ['Cover letter: rewrite or add a paragraph', true, true],
   ['Cover letter: write or rewrite the whole letter', false, true],
   ['NIMBUS requests per day (safety cap)', '20', '150'],
   ['Cover letters', true, true],
   ['GitHub evidence check', true, true],
+  ['Mock interviews a month', `${INTERVIEWS_PER_MONTH.free} quick`, `${INTERVIEWS_PER_MONTH.pro}`],
   ['Tailor to a job', false, true],
   ['Job tracker with live openings', false, true],
   ['Application board', false, true]

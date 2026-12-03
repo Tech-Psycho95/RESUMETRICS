@@ -167,7 +167,7 @@ function wordingChecks(resume, rows) {
 }
 
 // Findings from resumeLint that a NIMBUS tool handles.
-const TOOL_FOR = { 'weak-openers': 'improve-bullets', 'long-bullets': 'improve-bullets', quantify: 'find-results', summary: 'summary', 'one-page': 'one-page' }
+const TOOL_FOR = { 'weak-openers': 'improve-bullets', 'long-bullets': 'improve-bullets', summary: 'summary', 'one-page': 'one-page' }
 
 /** All checks, most important first. context: { sections, pages }. */
 export function resumeChecks(resume = {}, { sections = {}, pages = null } = {}) {

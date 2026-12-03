@@ -42,11 +42,6 @@ export const BULLET_RULES = 'Each bullet starts with a past-tense action verb (p
 // ---------------------------------------------------------------------------------------------------------------
 export const RESUME_FEATURES = Object.freeze([
   { id: 'tailor', label: 'Tailor to a job', blurb: 'Match your resume to a job post, change by change.', engine: 'local', tier: 'pro', questions: [] },
-  { id: 'find-results', label: 'Find my results', blurb: 'Answer a few questions; NIMBUS adds the results you left out.', engine: 'ai', tier: 'pro', mode: 'suggest', review: true,
-    ops: ['set_bullet', 'append_bullets'], needs: ['bulletEntries'],
-    questions: [entry('entry', 'Which role or project?', BULLET_SECTIONS)],
-    // The question sets follow mzupan/tech-resume and vignzpie/resume-agent-skills (MIT, THIRD_PARTY_NOTICES.md).
-    prompt: (a, labels) => `Ask me about ${labels.entry} (${a.entry}) to find what its bullets leave out. Reply mode "suggest" with 3 to 6 items, each with a "question" and no operations, one plain question each, the most useful first. Ask about: the scale (how many people, items, accounts, money, per day or week); what changed because of the work, before and after; who benefited and who noticed; what I decided or owned myself; recognition. Fit every question to this line of work (a nurse: patients and shifts; a teacher: classes and results; sales: targets; an office role: volumes and turnaround; engineering: users and performance). Never ask what the resume or FACTS already say. quickReplies: 2 to 4 rough ranges plus "I don’t know". A range is a fine answer and a result without a number counts. When a later line gives my answer, reply mode "edit" and use only that answer: change the matching bullet (set_bullet) or add one (append_bullets) to ${a.entry}. If I say I don’t know or skip, reply mode "conversation" and move on. ${BULLET_RULES} ${NO_FACTS}` },
   { id: 'add-notes', label: 'Add from my notes', blurb: 'Paste notes about a job, project or award; NIMBUS writes it in.', engine: 'ai', tier: 'free', mode: 'edit', review: true,
     ops: ['add_item', 'set_item_field', 'set_item_list', 'replace_bullets', 'append_bullets', 'append_list', 'append_skills'],
     questions: [
@@ -109,8 +104,7 @@ export const isProRun = (feature, answers = {}) => feature.tier === 'pro' || Boo
 const entries = (resume, sections = ['experience', 'projects', 'education']) => sections.flatMap(section => list(resume?.[section]).map((item, index) => ({ section, index, item })))
 const bulletsOf = resume => BULLET_SECTIONS.flatMap(section => list(resume?.[section]).flatMap(item => list(item?.bullets))).filter(text => strip(text))
 const NEEDS = {
-  bullets: [ctx => bulletsOf(ctx.resumeData).length > 0, 'Add a bullet to a role or project first.'],
-  bulletEntries: [ctx => entries(ctx.resumeData, BULLET_SECTIONS).length > 0, 'Add a role or project first.']
+  bullets: [ctx => bulletsOf(ctx.resumeData).length > 0, 'Add a bullet to a role or project first.']
 }
 /** { ok, reason } for opening a tool with the document as it is now. */
 export function featureAvailability(feature, ctx = {}) {

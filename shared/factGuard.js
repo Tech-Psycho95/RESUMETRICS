@@ -18,6 +18,8 @@ const LINK = /\b(?:https?:\/\/|www\.)[^\s)]+|\b[\w.+-]+@[\w-]+\.[\w.]+/gi
 const stem = word => word.length > 5 ? word.replace(/(ling|ing|ed|es|s)$/, '') : word
 // Ordinary words in a sentence ("worked with the team"), not claims; listing one as a skill is still checked.
 const PROSE_SKILLS = new Set(['teamwork', 'communication', 'leadership', 'problem solving'])
+// Framework names that are also everyday words ("the next two years"): in a sentence only the full name counts.
+const EVERYDAY = { 'next.js': /\bnext\.?js\b/i, 'express.js': /\bexpress(?:\.js|js)\b/i }
 const stemsIn = (skill, source) => {
   const words = skill.toLowerCase().split(/[^a-z0-9+#]+/).filter(word => word.length > 1)
   return words.length > 0 && words.every(word => source.includes(stem(word)))
@@ -180,6 +182,7 @@ export function findInventedFacts(proposed, source, { term = false, allow = new 
     for (const skill of skillsIn(raw)) {
       const key = skill.toLowerCase()
       if (inSource.has(key) || source.includes(key) || (flexible && stemsIn(skill, source)) || (!term && PROSE_SKILLS.has(key))) continue
+      if (!term && EVERYDAY[key] && !EVERYDAY[key].test(raw)) continue
       invented.push({ kind: 'skill', value: skill })
     }
   }

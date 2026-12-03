@@ -376,7 +376,6 @@ export default function useNimbusTurns({ turns, setTurns, adapter, available, en
     setPendingQuestion(null)
     if (!turn?.task?.taskId) { update(pending.turnId, { status: 'error', text: 'This task has ended. Run the feature again.' }); return }
     update(turn.id, current => ({ task: { ...current.task, answers: [...(current.task.answers ?? []), { question: pending.text, answer: text }] }, ...(pending.itemId ? {} : { answered: true }) }))
-    if (turn.task.featureId === 'find-results' && !/^(i don.?t know|skip|no|none|not sure)\b/i.test(text)) adapterRef.current.rememberFact?.({ about: turn.task.answers?.[0]?.answer ?? '', question: pending.text, answer: text })
     if (pending.itemId) {
       updateItem(turn.id, pending.itemId, { status: 'answered' })
       await streamTurn(turn.id, { taskId: turn.task.taskId, followUp: { kind: 'item', itemId: pending.itemId, answer: text } }, { featureId: turn.task.featureId, item: { itemId: pending.itemId } })

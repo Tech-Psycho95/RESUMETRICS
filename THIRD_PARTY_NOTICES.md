@@ -27,18 +27,17 @@ https://github.com/mzupan/tech-resume (`scripts/lint.py`, MIT License,
 license text is the same as `licenses/HARPER_APACHE_2.0.txt`). The lists were shortened and rewritten
 in JavaScript.
 
-## tech-resume and resume-agent-skills (interview questions)
-
-"Find my results" (`shared/nimbusFeatures.js`) follows the questioning approach of
-https://github.com/mzupan/tech-resume (`references/interview.md`, MIT License,
-`licenses/TECH_RESUME_MIT.txt`) and https://github.com/vignzpie/resume-agent-skills
-(MIT License, `licenses/RESUME_AGENT_SKILLS_MIT.txt`), rewritten for every career.
-
 ## tech-resume (cover letter shape)
 
 The length and shape of cover letters (180 to 300 words, one story, a plain next step) follow
 https://github.com/mzupan/tech-resume (`references/cover-letter.md`, MIT License,
 `licenses/TECH_RESUME_MIT.txt`).
+
+## Mock interview approach
+
+The question engine (`server/interview/questionEngine.js`) takes two ideas, no code: planning every
+question before the interview from https://github.com/KeentGG/OpenInterview (Apache License 2.0), and tying
+each question to its source line from https://github.com/weiyu1029/Interview_Thread_AI (MIT License).
 
 ## Simple Icons
 

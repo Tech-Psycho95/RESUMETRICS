@@ -20,7 +20,7 @@ const ctx = (extra = {}) => ({ resumeData: resume(), ...extra })
 const letter = { ...createLetter(), paragraphs: [{ id: 'p1', kind: 'opening', text: 'Hello Northwind.' }, { id: 'p2', kind: 'closing', text: 'Thanks for reading.' }] }
 
 // ---- Catalogue shape: a few tools, each well formed ----
-assert.deepEqual(RESUME_FEATURES.filter(feature => !feature.hidden).map(feature => feature.id).filter(id => id !== 'find-results'), ['tailor', 'add-notes', 'improve-bullets', 'summary', 'one-page'])
+assert.deepEqual(RESUME_FEATURES.filter(feature => !feature.hidden).map(feature => feature.id), ['tailor', 'add-notes', 'improve-bullets', 'summary', 'one-page'])
 assert.deepEqual(LETTER_FEATURES.map(feature => feature.id), ['letter-write', 'letter-rewrite'])
 const RESUME_OPS = new Set([...CONTENT_OPERATIONS, ...RESUME_CONTENT_OPERATIONS])
 for (const [features, ops] of [[RESUME_FEATURES, RESUME_OPS], [LETTER_FEATURES, LETTER_OPERATIONS]]) {

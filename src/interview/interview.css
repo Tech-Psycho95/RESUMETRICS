@@ -1,0 +1,86 @@
+/* Mock interview (/interview). */
+.iv-page { --iv-ink: #13203a; --iv-muted: #5d6780; --iv-line: #e3e6ef; --iv-card: #fff; max-width: 780px; margin: 0 auto; padding-bottom: 48px; color: var(--iv-ink); }
+.iv-page .sr-only { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
+.iv-head h1 { margin: 0; font-size: 30px; font-weight: 650; letter-spacing: -.03em; }
+.iv-head h1:last-child { margin-bottom: 20px; }
+.iv-head p { margin: 6px 0 20px; color: var(--iv-muted); }
+.iv-card { margin-bottom: 18px; padding: 24px; border: 1px solid var(--iv-line); border-radius: 18px; background: var(--iv-card); }
+.iv-card h2 { margin: 0 0 12px; font-size: 18px; font-weight: 650; }
+.iv-card h3 { margin: 0 0 6px; font-size: 14px; font-weight: 650; }
+
+.iv-setup, .iv-report { display: grid; gap: 16px; }
+.iv-row { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; }
+.iv-field { display: grid; gap: 6px; min-width: 0; font-size: 13px; font-weight: 600; }
+.iv-field :is(select, input, textarea), .iv-session textarea { width: 100%; box-sizing: border-box; padding: 10px 12px; border: 1px solid var(--iv-line); border-radius: 10px; background: var(--iv-card); color: var(--iv-ink); font: inherit; font-weight: 400; font-size: 14.5px; }
+.iv-field textarea, .iv-session textarea { resize: vertical; line-height: 1.5; }
+.iv-page :is(select, input, textarea):focus-visible { outline: none; border-color: var(--accent); box-shadow: 0 0 0 3px rgba(var(--accent-rgb), .2); }
+.iv-choice { margin: 0; padding: 0; border: 0; }
+.iv-choice legend { margin-bottom: 6px; padding: 0; font-size: 13px; font-weight: 600; }
+.iv-choice div { display: flex; flex-wrap: wrap; gap: 8px; }
+.iv-choice button { padding: 7px 14px; border: 1px solid var(--iv-line); border-radius: 999px; background: var(--iv-card); color: var(--iv-ink); font: inherit; font-size: 13.5px; cursor: pointer; }
+.iv-choice button.is-active { border-color: var(--accent); background: rgba(var(--accent-rgb), .1); font-weight: 600; }
+.iv-choice button:disabled { cursor: default; opacity: .5; }
+.iv-check { display: flex; align-items: center; gap: 8px; font-size: 13.5px; }
+.iv-start { display: flex; align-items: center; gap: 14px; color: var(--iv-muted); font-size: 13px; }
+.iv-error { margin: 0; color: #b3261e; font-size: 13.5px; }
+.iv-empty { text-align: center; }
+
+.iv-history ul { margin: 0; padding: 0; list-style: none; }
+.iv-history li { display: flex; align-items: center; justify-content: space-between; gap: 10px; border-top: 1px solid var(--iv-line); }
+.iv-history-open { display: grid; flex: 1; gap: 2px; padding: 10px 0; border: 0; background: none; color: inherit; font: inherit; text-align: left; cursor: pointer; }
+.iv-history-open span { color: var(--iv-muted); font-size: 12.5px; }
+
+.iv-face { width: 120px; height: 120px; margin: 0 auto; }
+.iv-face .bloub-ai-icon { width: 100%; height: 100%; }
+.iv-preparing { display: grid; justify-items: center; gap: 10px; text-align: center; }
+.iv-preparing p { margin: 0; font-weight: 600; }
+.iv-preparing small { color: var(--iv-muted); }
+
+.iv-session > header { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px; color: var(--iv-muted); font-size: 13px; }
+.iv-interviewer { margin: 4px 0 0; color: var(--iv-muted); font-size: 12.5px; text-align: center; }
+.iv-question { min-height: 3.2em; margin: 14px auto 20px; max-width: 620px; font-size: 20px; font-weight: 600; line-height: 1.45; text-align: center; }
+.iv-actions { display: flex; align-items: center; justify-content: flex-end; gap: 10px; margin-top: 12px; }
+.iv-actions > span { margin-right: auto; color: var(--iv-muted); font-size: 12.5px; }
+.iv-working { color: var(--iv-muted); text-align: center; }
+.iv-answer { margin: 0 0 14px; padding: 12px 14px; border-radius: 12px; background: rgba(var(--accent-rgb), .07); font-size: 14px; line-height: 1.55; white-space: pre-wrap; }
+
+.iv-feedback { display: grid; gap: 10px; font-size: 14px; line-height: 1.55; }
+.iv-feedback p { margin: 0; }
+.iv-total { display: flex; align-items: baseline; gap: 4px; }
+.iv-total b { font-size: 40px; line-height: 1; }
+.iv-total span { color: var(--iv-muted); }
+.iv-total small { margin-left: 10px; color: var(--iv-muted); }
+.iv-marks { display: grid; margin: 0; padding: 0; list-style: none; }
+.iv-marks li { display: grid; grid-template-columns: 150px 44px minmax(0, 1fr); align-items: baseline; gap: 10px; padding: 6px 0; border-top: 1px solid var(--iv-line); }
+.iv-mark-name { font-weight: 600; }
+.iv-marks small { color: var(--iv-muted); }
+.iv-pips { display: flex; gap: 4px; }
+.iv-pips i { width: 16px; height: 6px; border-radius: 3px; background: var(--iv-line); }
+.iv-pips.is-1 i:first-child { background: #d97706; }
+.iv-pips.is-2 i { background: #16a34a; }
+.iv-better { padding: 12px 14px; border: 1px solid var(--iv-line); border-radius: 12px; }
+.iv-better small { display: block; margin-top: 6px; }
+.iv-better small, .iv-note { color: var(--iv-muted); font-size: 12.5px; }
+
+.iv-report > h2 { margin: 0; font-size: 40px; text-align: center; }
+.iv-report > h2 span { color: var(--iv-muted); font-size: 18px; }
+.iv-sub { margin: 0; color: var(--iv-muted); font-size: 13px; text-align: center; }
+.iv-bars, .iv-practise { margin: 0; padding: 0; list-style: none; }
+.iv-bars li { display: grid; grid-template-columns: 150px minmax(0, 1fr) 44px; align-items: center; gap: 10px; padding: 4px 0; font-size: 13.5px; }
+.iv-bars i { height: 8px; border-radius: 4px; background: var(--iv-line); overflow: hidden; }
+.iv-bars i b { display: block; height: 100%; background: var(--accent); }
+.iv-bars em { font-style: normal; color: var(--iv-muted); text-align: right; }
+.iv-practise li { padding: 3px 0; font-size: 14px; }
+.iv-turns details { border-top: 1px solid var(--iv-line); padding: 10px 0; }
+.iv-turns summary { display: flex; justify-content: space-between; gap: 12px; cursor: pointer; font-size: 14px; }
+.iv-turns details[open] summary { margin-bottom: 10px; }
+
+[data-resolved-theme="dark"] .iv-page { --iv-ink: #e8ecf6; --iv-muted: #9aa4bd; --iv-line: #2c364f; --iv-card: #121a2b; }
+[data-resolved-theme="dark"] .iv-error { color: #fca5a5; }
+
+@media (max-width: 640px) {
+  .iv-row { grid-template-columns: 1fr; }
+  .iv-marks li { grid-template-columns: 1fr 44px; }
+  .iv-marks small { grid-column: 1 / -1; }
+  .iv-bars li { grid-template-columns: 110px minmax(0, 1fr) 44px; }
+}

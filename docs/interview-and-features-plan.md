@@ -1,6 +1,10 @@
 # Mock interview and new NIMBUS features: plan
 
-Date: 2026-12-03. Status: **approved. Phase A is built; the rest waits for your command.**
+Date: 2026-12-03. Status: **approved. Phases A, B1 and B2 are built (B2 on 2026-12-04): the mock interview is
+under Career tools at `/interview`, and the NIMBUS tool "Find my results" is removed. Next is phase C (voice), on your
+command.** On the server set `RESUMETRICS_AI_MODEL_INTERVIEW=openai/gpt-oss-120b`: the smaller default model writes
+weaker questions and better answers. Allowance: 1 quick interview a month on Free, 8 on Pro and Lifetime
+(`INTERVIEWS_PER_MONTH` in `shared/plans.js`).
 
 ## Summary
 

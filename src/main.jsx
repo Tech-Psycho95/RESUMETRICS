@@ -41,6 +41,7 @@ const TemplatesPage = lazyPage('TemplatesPage')
 const Shell = lazyPage('Shell')
 const PlanPage = lazyPage('PlanPage')
 const JobTrackerPage = lazyPage('JobTrackerPage')
+const InterviewPage = React.lazy(() => import('./interview/InterviewPage.jsx'))
 const HrApp = React.lazy(() => import('./hr/HrApp.jsx'))
 
 const loading = <div className="auth-loading" role="status">Loading…</div>
@@ -60,6 +61,7 @@ function App() {
     <Route path="/templates" element={<ProtectedRoute>{page(<TemplatesPage />)}</ProtectedRoute>} />
     <Route path="/plan" element={<ProtectedRoute>{page(<Shell><PlanPage /></Shell>)}</ProtectedRoute>} />
     <Route path="/jobs" element={<ProtectedRoute>{page(<Shell><JobTrackerPage /></Shell>)}</ProtectedRoute>} />
+    <Route path="/interview" element={<ProtectedRoute>{page(<Shell><InterviewPage /></Shell>)}</ProtectedRoute>} />
     <Route path="/evaluation" element={<Navigate to="/workspace/evidence" replace />} />
     {/* HR portal: its own sign-in, layout and styles, loaded only when visited. */}
     <Route path="/hr/*" element={<React.Suspense fallback={null}><HrApp /></React.Suspense>} />
