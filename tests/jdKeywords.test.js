@@ -24,3 +24,9 @@ assert.equal(scoreKeywords(resume, keywords.map(k => ({ ...k, selected: k.term =
 assert.equal(verdictFor(90).id, 'strong')
 assert.equal(verdictFor(40).id, 'low')
 console.log('jdKeywords: all checks passed')
+
+// How well each keyword is backed: used in the work, only listed, or nowhere.
+{
+  const rows = scoreKeywords({ experience: [{ role: 'Nurse', bullets: ['Ran triage on a busy ward'] }], skills: { other: ['Phlebotomy'] } }, [{ term: 'triage' }, { term: 'Phlebotomy' }, { term: 'ICU' }]).rows
+  if (rows.map(row => row.evidence).join() !== 'strong,listed,none') throw new Error(`evidence levels: ${rows.map(row => row.evidence).join()}`)
+}

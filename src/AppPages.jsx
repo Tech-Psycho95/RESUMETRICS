@@ -24,7 +24,7 @@ import { describeResumeElement } from './editor/describeResumeElement.js'
 import useEditorHistory from './editor/useEditorHistory.js'
 import { useResumeAutosave } from './hooks/useResumeAutosave.js'
 import { buildResumeFields, hashFields, splitSavedPresentation } from './db/resumeFields.js'
-import { listResumes, getResume, deleteResume, renameResume, getEvidence, deleteEvidence } from './utils/userApi.js'
+import { listResumes, getResume, deleteResume, renameResume, duplicateResume, getEvidence, deleteEvidence } from './utils/userApi.js'
 import { scanFromEvidence } from './db/evidenceState.js'
 import { skillsAddedSince } from '../shared/githubEvidenceMath.js'
 import { projectsFor, setCachedProjects } from './db/projectsCache.js'
@@ -1288,6 +1288,21 @@ function MainPage() {
     navigate(route, { replace: true })
   }
 
+  // Tailor a copy: duplicate the saved resume and carry the job analysis over to it, leaving the original as it was.
+  const tailorOnCopy = async () => {
+    const current = cloudRef.current
+    if (!current?.id) throw new Error('Save your resume first.')
+    await cloudSave.saveNow()
+    const job = analysis
+    const post = description
+    const copy = await duplicateResume(current.id)
+    const company = job?.jd?.company || job?.jd?.title || 'tailored'
+    await renameResume(copy.id, `${resumeName} – ${company}`.slice(0, 120))
+    await openCloudResumeRef.current(copy.id, '/workspace/tailor')
+    setDescription(post)
+    setAnalysis(job)
+  }
+
   // Load a saved project from the dashboard Open button
   useEffect(() => {
     const projectId = location.state?.savedProjectId
@@ -2314,7 +2329,7 @@ function MainPage() {
       {hiddenInputs}
       <TailorWorkspace analysis={analysis} resumeData={resumeData} jobMatch={jobMatch} draft={description} onDraftChange={setDescription}
         onExecuteFix={fix => flashChanges(() => jobMatch.executeFix(fix))} onUndoFix={fix => flashChanges(() => jobMatch.undoFix(fix))} onAnswerFix={answerJdFixWithNimbus}
-        resumeCanvas={resumeCanvas} resumeName={resumeName} templateName={selectedTemplate?.name} onBack={() => navigate('/workspace/editor')} onOpenEditor={() => navigate('/workspace/editor')} onWriteLetter={openLetter} onFindJobs={() => navigate('/jobs')} />
+        resumeCanvas={resumeCanvas} resumeName={resumeName} templateName={selectedTemplate?.name} onBack={() => navigate('/workspace/editor')} onOpenEditor={() => navigate('/workspace/editor')} onWriteLetter={openLetter} onFindJobs={() => navigate('/jobs')} onTailorCopy={currentUser ? tailorOnCopy : null} />
     </div>
     {dialogs}
   </Shell>

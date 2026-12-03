@@ -16,7 +16,7 @@ const GROUP_NAMES = { hard: 'Hard skill', keyword: 'Requirement', soft: 'Soft sk
  * Job tailoring (PLAN-031): bar, sidebar (score + fixes), workspace (job post → keywords → report)
  * and a preview pane (side by side, job post, resume, changes). `resumeCanvas` is the live template.
  */
-export default function TailorWorkspace({ analysis, resumeData, jobMatch, draft, onDraftChange, onExecuteFix, onUndoFix, onAnswerFix, resumeCanvas, resumeName, templateName, onBack, onOpenEditor, onWriteLetter, onFindJobs }) {
+export default function TailorWorkspace({ analysis, resumeData, jobMatch, draft, onDraftChange, onExecuteFix, onUndoFix, onAnswerFix, resumeCanvas, resumeName, templateName, onBack, onOpenEditor, onWriteLetter, onFindJobs, onTailorCopy }) {
   useEffect(() => { loadResumeFont('Figtree') }, [])
   const stage = !analysis?.jd || !Array.isArray(analysis.keywords) ? 'post' : analysis.step === 'results' ? 'report' : 'keywords'
   const [view, setView] = useState('keywords')
@@ -77,6 +77,12 @@ export default function TailorWorkspace({ analysis, resumeData, jobMatch, draft,
   const missing = live ? live.rows.filter(row => !row.found).length : 0
   const titleFound = stage === 'report' && hasJobTitle(resumeData, analysis.jd?.title)
 
+  const [copying, setCopying] = useState('')
+  const tailorCopy = async () => {
+    setCopying('busy')
+    try { await onTailorCopy(); setCopying('done') } catch (error) { setCopying(error.message || 'The copy could not be made.') }
+  }
+
   return <div className={`tw${previewOpen ? ' is-preview-open' : ''}`}>
     <header className="tw-bar">
       <button type="button" className="tw-bar-icon" onClick={onBack} aria-label="Back to the editor" title="Back to the editor"><Icon name="back" size={18} /></button>
@@ -84,6 +90,8 @@ export default function TailorWorkspace({ analysis, resumeData, jobMatch, draft,
       {analysis?.jd && <div className="tw-bar-job" title={[analysis.jd.title, analysis.jd.company].filter(Boolean).join(' at ')}><Icon name="post" /><span><b>{analysis.jd.title}</b>{analysis.jd.company && <> at {analysis.jd.company}</>}</span></div>}
       <div className="tw-bar-actions">
         <button type="button" className="tw-btn tw-btn-on-dark tw-preview-toggle" onClick={() => setPreviewOpen(open => !open)} aria-expanded={previewOpen}><Icon name="resume" />{previewOpen ? 'Hide preview' : 'Preview'}</button>
+        {onTailorCopy && stage === 'report' && !applied.length && copying !== 'done' && <button type="button" className="tw-btn tw-btn-on-dark" onClick={tailorCopy} disabled={copying === 'busy'} title="Keeps your original resume unchanged">{copying === 'busy' ? 'Copying…' : 'Tailor a copy'}</button>}
+        {copying && !['busy', 'done'].includes(copying) && <span role="alert">{copying}</span>}
         {analysis && <button type="button" className="tw-btn tw-btn-on-dark" onClick={jobMatch.reset}><Icon name="plus" />New job post</button>}
         {onWriteLetter && analysis?.jd && <button type="button" className="tw-btn tw-btn-on-dark" onClick={onWriteLetter}><Icon name="post" />Write a cover letter</button>}
         <button type="button" className="tw-btn tw-btn-primary" onClick={onOpenEditor}><Icon name="open" />Open in editor</button>
@@ -129,7 +137,7 @@ export default function TailorWorkspace({ analysis, resumeData, jobMatch, draft,
             {[['keywords', 'key', 'Keywords'], ['fixes', 'fix', 'Fixes'], ['title', 'title', 'Job title']].map(([id, icon, label]) => <button key={id} type="button" role="tab" id={`tw-tab-${id}`} aria-controls={`tw-panel-${id}`} aria-selected={view === id} onClick={() => setView(id)}><Icon name={icon} size={15} />{label}</button>)}
           </div>
           <div id={`tw-panel-${view}`} role="tabpanel" aria-labelledby={`tw-tab-${view}`} className="tw-panel">
-            {view === 'keywords' && <KeywordReport rows={live.rows} fixes={ordered} fixState={fixState} onOpenFix={openFix} />}
+            {view === 'keywords' && <KeywordReport rows={live.rows} fixes={ordered} fixState={fixState} onOpenFix={openFix} skipped={skipped} onAnswer={onAnswerFix} onLeaveOut={jobMatch.skipFix} />}
             {view === 'fixes' && <FixCard cache={changeCache.current} analysis={analysis} ordered={ordered} index={Math.max(0, ordered.indexOf(currentFix))} onIndex={position => setFixId(ordered[position]?.id ?? null)} impacts={impacts} resumeData={resumeData} jobMatch={jobMatch} onExecuteFix={onExecuteFix} onUndoFix={onUndoFix} onAnswerFix={onAnswerFix} />}
             {view === 'title' && <JobTitleCheck cache={changeCache.current} jd={analysis.jd} found={titleFound} resumeData={resumeData} jobMatch={jobMatch} onExecuteFix={onExecuteFix} onUndoFix={onUndoFix} fixState={fixState} impactOf={fix => jobMatch.impactOf(fix, resumeData ?? {}, analysis.keywords)} />}
           </div>
@@ -264,7 +272,7 @@ function ScoreHero({ score, found, total, baseline, delta, runId, fit }) {
   </section>
 }
 
-function KeywordReport({ rows, fixes, fixState, onOpenFix }) {
+function KeywordReport({ rows, fixes, fixState, onOpenFix, skipped, onAnswer, onLeaveOut }) {
   const [showFound, setShowFound] = useState(true)
   const [keyOnly, setKeyOnly] = useState(false)
   const [copied, setCopied] = useState(false)
@@ -276,7 +284,7 @@ function KeywordReport({ rows, fixes, fixState, onOpenFix }) {
     try { await navigator.clipboard.writeText(missing.map(row => row.term).join(', ')); setCopied(true); window.setTimeout(() => setCopied(false), 1800) } catch { setCopied(false) }
   }
   return <div className="tw-report">
-    <p className="tw-lead">{missing.length ? `These ${missing.length === 1 ? 'keyword is' : `${missing.length} keywords are`} in the job post but not on your resume. Buried ones are on it, but not in your headline, summary, skills or top bullets, where screeners look first.` : 'Every keyword you picked is on your resume. Fixes can still move buried ones to where screeners look first.'}</p>
+    <p className="tw-lead">{missing.length ? `These ${missing.length === 1 ? 'keyword is' : `${missing.length} keywords are`} in the job post but not on your resume. “Only listed” ones are named but not shown in any of your work.` : 'Every keyword you picked is on your resume. “Only listed” ones are stronger when a bullet shows them.'}</p>
     <div className="tw-toolbar">
       <Toggle label="Show found keywords" checked={showFound} onChange={setShowFound} />
       <Toggle label="Key skills only" checked={keyOnly} onChange={setKeyOnly} />
@@ -284,17 +292,22 @@ function KeywordReport({ rows, fixes, fixState, onOpenFix }) {
       <span className="visually-hidden" role="status">{copied ? 'Missing keywords copied' : ''}</span>
     </div>
     <table className="tw-table">
-      <thead><tr><th scope="col">Keyword or skill</th><th scope="col" className="tw-num">In post</th><th scope="col" className="tw-num">In resume</th><th scope="col" className="tw-center">Key skill</th><th scope="col">Status</th><th scope="col"><span className="visually-hidden">Fix</span></th></tr></thead>
+      <thead><tr><th scope="col">Keyword or skill</th><th scope="col" className="tw-num">In post</th><th scope="col">Status</th><th scope="col"><span className="visually-hidden">Fix</span></th></tr></thead>
       <tbody>{shown.map(row => {
-        const status = !row.found ? ['missing', 'Missing'] : !row.prominent ? ['buried', 'Buried'] : ['found', 'Found']
-        const fix = row.found && row.prominent ? null : fixFor(row.term)
+        const status = row.evidence === 'none' ? ['missing', skipped?.[`term:${row.term}`] ? 'Left out' : 'No evidence'] : row.evidence === 'listed' ? ['buried', 'Only listed'] : ['found', 'In your work']
+        const fix = row.evidence === 'strong' && row.prominent ? null : fixFor(row.term)
         return <tr key={row.term}>
-          <th scope="row">{row.term}</th>
+          <th scope="row">{row.term}{row.key && <span className="tw-star" role="img" aria-label="Key skill" title="Key skill"> <Icon name="key" size={13} /></span>}</th>
           <td className="tw-num">{row.jdCount}</td>
-          <td className="tw-num">{row.resumeCount}</td>
-          <td className="tw-center">{row.key && <span className="tw-star" role="img" aria-label="Key skill"><Icon name="key" size={15} /></span>}</td>
           <td><span className={`tw-status is-${status[0]}`}>{status[1]}</span></td>
-          <td className="tw-right">{fix && <button type="button" className="tw-btn tw-btn-quiet" onClick={() => onOpenFix(fix)}>See fix</button>}</td>
+          <td className="tw-right tw-row-actions">
+            {fix && <button type="button" className="tw-btn tw-btn-quiet" onClick={() => onOpenFix(fix)}>See fix</button>}
+            {/* A gap is only filled from what the person says they have done; otherwise it is left out. */}
+            {!fix && !row.found && onAnswer && <>
+              <button type="button" className="tw-btn tw-btn-quiet" onClick={() => onAnswer({ question: `Where have you used ${row.term}? Say what you did with it.` })}>I’ve done this</button>
+              <button type="button" className="tw-btn tw-btn-quiet" onClick={() => onLeaveOut({ id: `term:${row.term}` })}>{skipped?.[`term:${row.term}`] ? 'Undo' : 'Leave out'}</button>
+            </>}
+          </td>
         </tr>
       })}</tbody>
     </table>

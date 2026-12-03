@@ -327,3 +327,8 @@
 @media (prefers-reduced-motion: reduce) {
   .tw *, .spot * { animation: none !important; transition: none !important; }
 }
+
+.tw-row-actions { white-space: nowrap; }
+.tw-row-actions .tw-btn { display: block; margin-left: auto; padding-block: 2px; }
+.tw-table .tw-status { white-space: nowrap; }
+.tw-table th, .tw-table td { padding-inline: 6px; }
