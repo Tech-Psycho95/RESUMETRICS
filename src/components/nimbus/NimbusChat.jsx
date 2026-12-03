@@ -69,7 +69,7 @@ function Item({ turn, item, actions, busy, onUpgrade }) {
     </button>
     <div className="nimbus-item-body">
       <span className="nimbus-item-title">{item.title}{item.status === 'locked' && <small className="nimbus-pro">PRO</small>}</span>
-      {item.why && <span className="nimbus-item-why">{item.why}</span>}
+      {(item.why || (item.question && item.status !== 'applied')) && <span className="nimbus-item-why">{item.why || item.question.text}</span>}
       {item.status !== 'applied' && item.changes?.map((change, index) => <span className="nimbus-change" key={index}>
         {change.before && <del>{change.before}</del>}
         {change.after && <ins>{change.after}</ins>}

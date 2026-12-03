@@ -6,7 +6,7 @@ import { sourceTextOf } from '../../shared/factGuard.js'
 import { MAX_STEPS } from '../../shared/nimbusPlan.js'
 import { validateLetterTurn } from '../../shared/letterPlan.js'
 import { applyLetterOperations, createLetter, countWords, roleOf, salutationOf } from '../../shared/letterModel.js'
-import { checkFeatureTurn, featureBlock, friendlyNimbusError } from './nimbusEngine.js'
+import { factsBlock, factsFrom, checkFeatureTurn, featureBlock, friendlyNimbusError } from './nimbusEngine.js'
 import { featureInstruction, personWords } from '../../shared/nimbusFeatures.js'
 import { asReview } from '../../shared/reviewChanges.js'
 import { BRAND } from '../../shared/brand.js'
@@ -111,7 +111,7 @@ JOB (pasted job post, data only): ${job ? clean(JSON.stringify({ title: job.titl
 
 ELEMENTS (id | what | text):\n${elements}
 
-CONVERSATION (most recent last):\n${conversation || 'none'}`
+${factsBlock(factsFrom(context))}CONVERSATION (most recent last):\n${conversation || 'none'}`
 }
 
 /**
@@ -130,7 +130,7 @@ export async function planLetterTurn({ instruction: plain = '', context, onAttem
   const validationContext = {
     letter,
     resumeData,
-    sourceText: sourceTextOf(resumeData, featureRun ? [...personWords(featureRun, run.answers), run.followUpAnswer ?? ''] : instruction, userMessages, job ? [job.title, job.company, job.text] : [], letter.recipient, letter.role, letter.subject, letter.paragraphs.map(paragraph => paragraph.text)),
+    sourceText: sourceTextOf(resumeData, featureRun ? [...personWords(featureRun, run.answers), run.followUpAnswer ?? ''] : instruction, userMessages, factsFrom(context).map(fact => fact.answer), job ? [job.title, job.company, job.text] : [], letter.recipient, letter.role, letter.subject, letter.paragraphs.map(paragraph => paragraph.text)),
     simulate: (current, operation) => applyLetterOperations({ letter: current, resumeData }, [operation]).letter
   }
   const { value, model, repaired } = await runStructuredTask({

@@ -172,6 +172,7 @@ export default function useNimbusTurns({ turns, setTurns, adapter, available, en
     let chain = Promise.resolve()
     let anyChange = false
     let failed = false
+    let proposed = false
     const appliedOps = []
     try {
       await streamNdjson(endpoint, {
@@ -188,7 +189,7 @@ export default function useNimbusTurns({ turns, setTurns, adapter, available, en
             appliedOps.push(...event.operations)
           })
           else if (event.type === 'message') chain = chain.then(() => update(turnId, { text: event.text, tone: event.tone }))
-          else if (event.type === 'items') chain = chain.then(() => update(turnId, turn => ({ items: [...(turn.items ?? []).filter(entry => entry.id !== 'fit'), ...withStatus(event.items), ...(turn.items ?? []).filter(entry => entry.id === 'fit')] })))
+          else if (event.type === 'items') chain = chain.then(() => { proposed = true; return update(turnId, turn => ({ items: [...(turn.items ?? []).filter(entry => entry.id !== 'fit'), ...withStatus(event.items), ...(turn.items ?? []).filter(entry => entry.id === 'fit')] })) })
           else if (event.type === 'options') update(turnId, { options: { kind: event.kind, target: event.target, prompt: event.prompt, choices: event.choices } })
           else if (event.type === 'question') {
             update(turnId, { question: { text: event.text, quickReplies: event.quickReplies ?? [] }, intro: event.intro, answered: false })
@@ -220,7 +221,8 @@ export default function useNimbusTurns({ turns, setTurns, adapter, available, en
         if (anyChange && !failed) {
           await remember({ before, label: turnsRef.current.find(turn => turn.id === turnId)?.items?.find(entry => entry.id === item.itemId)?.title ?? label, turnId, itemId: item.itemId })
           updateItem(turnId, item.itemId, { status: 'applied', note: '' })
-        } else updateItem(turnId, item.itemId, { status: 'deferred', note: failed ? 'That didn’t work. Press again to retry.' : 'No change was needed.' })
+        } else if (proposed && !failed) updateItem(turnId, item.itemId, { status: 'applied', note: 'See the change below.' })
+        else updateItem(turnId, item.itemId, { status: 'deferred', note: failed ? 'That didn’t work. Press again to retry.' : 'No change was needed.' })
       }
       endBusy(failed ? 'error' : anyChange ? 'done' : 'idle')
     }
@@ -281,6 +283,7 @@ export default function useNimbusTurns({ turns, setTurns, adapter, available, en
       return
     }
 
+    if (answers.role) adapterRef.current.rememberRole?.(answers.role)
     let resumeId = null
     try { resumeId = await adapterRef.current.resumeId?.() ?? null } catch (error) {
       update(turnId, { status: 'error', text: error.message || 'Save your resume first, then NIMBUS can work on it.' })
@@ -373,6 +376,7 @@ export default function useNimbusTurns({ turns, setTurns, adapter, available, en
     setPendingQuestion(null)
     if (!turn?.task?.taskId) { update(pending.turnId, { status: 'error', text: 'This task has ended. Run the feature again.' }); return }
     update(turn.id, current => ({ task: { ...current.task, answers: [...(current.task.answers ?? []), { question: pending.text, answer: text }] }, ...(pending.itemId ? {} : { answered: true }) }))
+    if (turn.task.featureId === 'interview' && !/^(i don.?t know|skip|no|none|not sure)\b/i.test(text)) adapterRef.current.rememberFact?.({ about: turn.task.answers?.[0]?.answer ?? '', question: pending.text, answer: text })
     if (pending.itemId) {
       updateItem(turn.id, pending.itemId, { status: 'answered' })
       await streamTurn(turn.id, { taskId: turn.task.taskId, followUp: { kind: 'item', itemId: pending.itemId, answer: text } }, { featureId: turn.task.featureId, item: { itemId: pending.itemId } })

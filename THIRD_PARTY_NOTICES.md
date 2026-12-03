@@ -27,6 +27,13 @@ https://github.com/mzupan/tech-resume (`scripts/lint.py`, MIT License,
 license text is the same as `licenses/HARPER_APACHE_2.0.txt`). The lists were shortened and rewritten
 in JavaScript.
 
+## tech-resume and resume-agent-skills (interview questions)
+
+"Interview me" (`shared/nimbusFeatures.js`) follows the questioning approach of
+https://github.com/mzupan/tech-resume (`references/interview.md`, MIT License,
+`licenses/TECH_RESUME_MIT.txt`) and https://github.com/vignzpie/resume-agent-skills
+(MIT License, `licenses/RESUME_AGENT_SKILLS_MIT.txt`), rewritten for every career.
+
 ## Simple Icons
 
 Brand logos in the Links section come from the `simple-icons` package

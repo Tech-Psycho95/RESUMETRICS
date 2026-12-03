@@ -170,6 +170,7 @@ export default function LetterStudio({
     const active = selectionRef.current
     const highlighted = active?.range ? String(active.text ?? '').slice(active.range.start, active.range.end) : ''
     return {
+      facts: presentation?.facts ?? [],
       document: 'letter',
       resumeData: resume,
       letter: { role: roleOf(current, resume), date: current.dateAuto ? '' : current.date, recipient: current.recipient, subject: current.subject, showSubject: current.showSubject, salutation: current.salutation, signoff: current.signoff, paragraphs: current.paragraphs.map(({ kind, text }) => ({ kind, text })) },

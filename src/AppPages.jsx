@@ -2028,6 +2028,7 @@ function MainPage() {
     const highlighted = selection?.range ? String(selection.text ?? '').slice(selection.range.start, selection.range.end) : ''
     return {
       resumeData: resumeDataRef.current ?? latest.resumeData,
+      facts: latest.resumePresentation.facts ?? [],
       elements: [...elements.values()].slice(0, 320),
       style: {
         fontFamily: latest.resumePresentation.fontFamily || null,
@@ -2135,6 +2136,9 @@ function MainPage() {
     adapter: {
       snapshot: snapshotEditorState, restore: restoreHistorySnapshot, applyOperations: applyNimbusOps, buildContext: buildNimbusContext, fitToOnePage: fitResumeToOnePage,
       runLocal: runLocalNimbus, resumeId: nimbusResumeId, onAction: action => { if (action === 'open-tailor') navigate('/workspace/tailor') },
+      // Interview answers and the role aimed at are saved with the resume and reused.
+      rememberFact: fact => setResumePresentation(current => ({ ...current, facts: [...(current.facts ?? []).filter(item => item.about !== fact.about || item.question !== fact.question), fact].slice(-60) })),
+      rememberRole: targetRole => setResumePresentation(current => ({ ...current, targetRole })),
       // Changes whenever the resume or its presentation changes, so per-item undo knows about hand edits.
       stateKey: () => stableKey([resumeDataRef.current ?? latestEditorStateRef.current.resumeData, latestEditorStateRef.current.resumePresentation, latestEditorStateRef.current.globalFontSize, latestEditorStateRef.current.fontColor, selectedTemplateIdRef.current]),
       pageCount
@@ -2421,6 +2425,7 @@ function MainPage() {
   const nimbusContext = {
     resumeData: resumeData ?? {},
     selection: selectedResumeElement,
+    targetRole: resumePresentation.targetRole ?? '',
     job: analysis?.jd ? { title: analysis.jd.title ?? '', company: analysis.jd.company ?? '' } : null,
     sections: resumePresentation.sections ?? {}
   }

@@ -67,11 +67,25 @@ try {
   assert.equal(answered.done.usage.used, 2)
   assert.equal((await call('free', { taskId, followUp: { kind: 'item', itemId: 'nope' } })).status, 400)
 
+  // Interview me: questions first, then each answer comes back as a change to accept.
+  assert.equal((await call('free', { feature: 'interview', answers: { entry: 'experience.0' } })).status, 403)
+
   // A Pro suggestion list counts once.
   const cut = await call('pro', { feature: 'one-page-cut' })
   assert.ok(cut.events.find(event => event.type === 'items').items.every(item => item.operations?.length), 'cuts must be ready to preview and apply')
   assert.equal(cut.done.usage.used, 1)
   assert.equal(await usedOn('pro'), 1)
+
+  const interview = await call('pro', { feature: 'interview', answers: { entry: 'experience.0' } })
+  const question = interview.events.find(event => event.type === 'items')?.items[0]
+  assert.ok(question, 'the interview asks something')
+  {
+    assert.ok(question.question.text)
+    const reply = await call('pro', { taskId: interview.events[0].taskId, followUp: { kind: 'item', itemId: question.id, answer: 'About 40 people' } })
+    const change = reply.events.find(event => event.type === 'items').items[0]
+    assert.deepEqual(change.operations[0].values, ['About 40 people'])
+    assert.equal(change.changes[0].after, 'About 40 people')
+  }
 
   // Letters use the same mechanics and share the resume's count.
   const written = await call('pro', { feature: 'letter-write', answers: { tone: 'Warm' } }, { document: 'letter' })

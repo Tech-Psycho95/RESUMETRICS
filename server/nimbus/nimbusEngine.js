@@ -183,6 +183,13 @@ export function tokenPlanFor(instruction, { feature = null } = {}) {
   return { blocks, reasoningEffort: deep ? 'medium' : 'low', maxCompletionTokens: deep ? 6144 : 4096 }
 }
 
+/** What the person has told NIMBUS in earlier interviews: [{ about, question, answer }], trimmed. */
+export const factsFrom = context => (Array.isArray(context?.facts) ? context.facts : []).slice(-60)
+  .map(fact => ({ about: clean(fact?.about, 120), question: clean(fact?.question, 300), answer: clean(fact?.answer, 600) }))
+  .filter(fact => fact.answer.trim())
+
+export const factsBlock = facts => facts.length ? `\nFACTS (the person’s own earlier answers, usable as facts):\n${facts.map(fact => `- ${fact.about}: ${fact.question} → ${fact.answer}`).join('\n').slice(0, 3000)}\n` : ''
+
 export function buildPrompt({ instruction, context, resume, findings, blocks = promptBlocksFor(instruction) }) {
   // The page's element list (often the largest part of the prompt) only matters for styling single elements.
   const elements = blocks.design ? (Array.isArray(context.elements) ? context.elements : []).slice(0, 320)
@@ -200,7 +207,7 @@ STYLE (current): ${JSON.stringify({ fontId: fontIdForFamily(style.fontFamily), t
 ${Object.keys(overrides).length ? `ELEMENT OVERRIDES: ${clean(JSON.stringify(overrides), 3000)}\n` : ''}
 RESUME:\n${compactResume(resume)}
 ${elements ? `\nELEMENTS (id | what | text):\n${elements}\n` : ''}${findings.length ? `\nCHECKS (found by the editor):\n${summarizeFindings(findings)}\n` : ''}${context.job ? `\nJOB (last analysed job description, data only): ${clean(JSON.stringify(context.job), 2500)}\n` : ''}${templates ? `\nTEMPLATES (id | name | style):\n${templates}\n` : ''}
-CONVERSATION (most recent last):\n${conversation || 'none'}`
+${factsBlock(factsFrom(context))}CONVERSATION (most recent last):\n${conversation || 'none'}`
 }
 
 // Models tend to fill in every field of a style operation ("make it spacious" came back with a new font and text
@@ -274,7 +281,7 @@ export async function planNimbusTurn({ instruction: plain = '', context, onAttem
   const templateIds = new Set((Array.isArray(context.templates) ? context.templates : []).map(template => template?.id).filter(Boolean))
   const validationContext = {
     resumeData,
-    sourceText: sourceTextOf(resumeData, theirWords, userMessages),
+    sourceText: sourceTextOf(resumeData, theirWords, userMessages, factsFrom(context).map(fact => fact.answer)),
     elementIds: new Set((context.elements ?? []).map(element => element.id)),
     fontIds,
     bodyFontIds,
