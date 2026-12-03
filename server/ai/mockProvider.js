@@ -63,17 +63,19 @@ function forcedResumeTurn(prompt, resume, itemIndex) {
 function featureTurn(featureId, prompt, resume, itemIndex) {
   const request = String(prompt).match(/USER REQUEST:\s*\n([\s\S]*?)\nSELECTION:/)?.[1] ?? ''
   if (/mock:question/.test(request) && !/My answer:/.test(request)) return { mode: 'question', message: 'Mock NIMBUS needs one detail.', question: { text: 'What was the result?', quickReplies: ['Faster', 'Cheaper'] } }
-  if (/^summary-/.test(featureId)) {
+  if (featureId === 'summary') {
     const first = resume?.experience?.[0] ?? {}
     return { mode: 'edit', message: 'Mock NIMBUS wrote your summary.', steps: [{ title: 'Write your summary', operations: [{ type: 'set_field', target: 'summary', value: [first.role && first.company ? `${first.role} at ${first.company}` : first.role, first.bullets?.[0]].filter(Boolean).join('. ') || 'Developer' }] }] }
   }
-  if (featureId === 'bullets-write' || featureId === 'bullet-add') {
-    const [, section = 'experience', index = '0'] = request.match(/\((experience|projects)\.(\d+)\)/) ?? []
-    const note = (request.match(/(?:My notes|what I said): ([^\n]+?)(?:\. Strong verb|$)/)?.[1] ?? 'Shipped it').replace(/mock:question/g, '').trim()
-    return { mode: 'edit', message: 'Mock NIMBUS added a bullet.', steps: [{ title: 'Add a bullet', operations: [{ type: 'append_bullets', section, itemIndex: Number(index), values: [note] }] }] }
+  if (featureId === 'add-notes') {
+    const note = (request.match(/Notes: ([^\n]+)/)?.[1] ?? 'Shipped it').replace(/mock:question/g, '').trim()
+    return { mode: 'edit', message: 'Mock NIMBUS added a bullet.', steps: [{ title: 'Add a bullet', operations: [{ type: 'append_bullets', section: 'experience', itemIndex: 0, values: [note] }] }] }
   }
-  if (featureId === 'review' && !/Carry out your suggestion/.test(request)) return forcedResumeTurn('USER REQUEST:\nmock:suggest', resume, itemIndex)
-  if (featureId === 'trim') return forcedResumeTurn('USER REQUEST:\nmock:remove', resume, itemIndex)
+  if (featureId === 'improve-bullets') {
+    const bullet = resume?.experience?.[0]?.bullets?.[0]
+    if (bullet) return { mode: 'suggest', message: 'Mock NIMBUS found one bullet to tidy.', items: [{ title: 'No full stop', why: 'Mock.', kind: 'rewrite', impact: 'low', operations: [{ type: 'set_bullet', section: 'experience', itemIndex: 0, bulletIndex: 0, expect: bullet, value: `${bullet.replace(/\.$/, '')}.` }] }] }
+  }
+  if (featureId === 'one-page-cut') return forcedResumeTurn('USER REQUEST:\nmock:remove', resume, itemIndex)
   return null
 }
 

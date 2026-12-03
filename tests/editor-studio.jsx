@@ -27,7 +27,7 @@ import '../src/ai-assistant.css'
 import NimbusChat from '../src/components/nimbus/NimbusChat.jsx'
 import useNimbusTurns from '../src/nimbus/useNimbusTurns.js'
 import { runLocalFeature } from '../src/nimbus/localFeatures.js'
-import { RESUME_CATEGORIES, RESUME_FEATURES } from '../shared/nimbusFeatures.js'
+import { RESUME_FEATURES } from '../shared/nimbusFeatures.js'
 import { applyNimbusOperations } from '../src/nimbus/applyNimbusOperations.js'
 import { findFont } from '../src/editor/fontRegistry.js'
 import '../src/nimbus-chat.css'
@@ -92,7 +92,7 @@ function EditorCheck() {
       conversation: []
     }),
     fitToOnePage: async () => ({ ok: true, changed: false, note: 'Fixture: fitting is tested in the app.' }),
-    runLocal: (feature, answers) => runLocalFeature(feature.id, answers, { resumeData: latestRef.current.resumeData, sections: latestRef.current.presentation.sections ?? {}, selection, style: { baseSize: latestRef.current.baseSize } }),
+    runLocal: feature => runLocalFeature(feature.id),
     // The fixture has no signed-in account, so AI features stop at "save first".
     resumeId: async () => { throw new Error('Fixture: AI features need the signed-in app.') }
   }
@@ -165,8 +165,8 @@ function EditorCheck() {
     <EditorShell
       left={<AiRail
         nimbus={<NimbusChat turns={turns} busy={nimbus.busy} phase={nimbus.phase} task={nimbus.task} available actions={nimbus}
-          features={RESUME_FEATURES} categories={RESUME_CATEGORIES} featureContext={{ resumeData, selection, sections: presentation.sections ?? {} }}
-          suggested={['spacing', 'dates', 'punctuation', 'tense', 'skills-dedupe', 'spelling']} checks={resumeChecks(resumeData, { sections: presentation.sections })} />}
+          features={RESUME_FEATURES} featureContext={{ resumeData, selection, sections: presentation.sections ?? {} }}
+          checks={resumeChecks(resumeData, { sections: presentation.sections })} />}
         docks={<RailDocks letter={{ included: false, started: false, onOpen: () => {} }} evidence={{ onOpen: () => {}, canOpen: true, connected: false }} />}
       />}
       centre={canvas(false)}

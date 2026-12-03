@@ -101,7 +101,7 @@ const onResume = { ...resumeData, projects: [{ ...west, techStack: ['React'], bu
 const pastedAgain = `${pasted}\nLinks: github.com/asha/west`
 const againContext = { ...context(pastedAgain), resumeData: onResume, sourceText: sourceTextOf(onResume, pastedAgain) }
 throwsMatching(() => validateNimbusTurn(edit([{ type: 'add_item', section: 'projects', value: west }]), againContext), /already projects\[0\]/)
-const projectAdd = featureById('project-add')
+const projectAdd = featureById('add-notes')
 const rewrite = checkFeatureTurn(validateNimbusTurn({ mode: 'edit', message: 'Updated WEST', steps: [
   { title: 'Rewrite WEST', operations: [
     { type: 'set_item_field', section: 'projects', itemIndex: 0, field: 'description', value: west.description },
@@ -116,12 +116,12 @@ assert.deepEqual(rewrite.steps[1].operations[0].values, ['Supabase'])
 const rewritten = applyNimbusOperations({ resumeData: onResume, presentation: {} }, rewrite.steps.flatMap(step => step.operations)).resumeData.projects
 assert.equal(rewritten.length, 1, 'still one WEST entry')
 assert.deepEqual(rewritten[0].bullets, west.bullets)
-assert.match(featureInstruction(projectAdd, { details: 'WEST', links: '' }, {}), /rewrite that entry in place/)
+assert.match(featureInstruction(projectAdd, { notes: 'WEST', links: '' }, {}), /change that entry in place/)
 // The same role at another company is a new entry; at the same company it is the one already there.
 const intern = { ...resumeData, experience: [{ role: 'Intern', company: 'Polaris Labs', location: '', startDate: '', endDate: '', bullets: [] }] }
 const internContext = instruction => ({ ...context(instruction), resumeData: intern, sourceText: sourceTextOf(intern, instruction) })
 assert.equal(validateNimbusTurn(edit([{ type: 'add_item', section: 'experience', value: { role: 'Intern', company: 'Campus Radio' } }]), internContext('Intern at Campus Radio')).steps[0].operations[0].atIndex, 1)
 throwsMatching(() => validateNimbusTurn(edit([{ type: 'add_item', section: 'experience', value: { role: 'Intern', company: 'Polaris Labs' } }]), internContext('Intern at Polaris Labs')), /already experience\[0\]/)
-assert.ok(featureById('experience-add').ops.includes('replace_bullets'))
+assert.ok(projectAdd.ops.includes('replace_bullets'))
 
 console.log('nimbusAddEntry: all checks passed')

@@ -227,7 +227,7 @@ export default function useNimbusTurns({ turns, setTurns, adapter, available, en
   }
 
   /** Apply a result worked out without AI ({ title, operations, message }) as one step of a task. */
-  const runInstant = async (turnId, label, result) => {
+  const runInstant = async (turnId, label, result, next = null) => {
     if (!result?.operations?.length) { update(turnId, { status: 'done', text: result?.message || 'Nothing needed changing.', tone: 'neutral' }); settlePhase('idle'); return }
     const before = adapterRef.current.snapshot()
     const pagesBefore = pageCount()
@@ -236,7 +236,8 @@ export default function useNimbusTurns({ turns, setTurns, adapter, available, en
     update(turnId, { steps: [step] })
     try {
       const outcome = await applyStep(turnId, step, result.operations)
-      update(turnId, { status: outcome.ok ? 'done' : 'error', text: outcome.ok ? (result.message || outcome.note) : outcome.note, tone: outcome.ok ? 'neutral' : 'warning' })
+      // When the page work isn't enough on its own, offer the tool that goes further.
+      update(turnId, { status: outcome.ok || next ? 'done' : 'error', text: outcome.ok ? (result.message || outcome.note) : outcome.note, tone: outcome.ok ? 'neutral' : 'warning', ...(!outcome.ok && next ? { next } : {}) })
       if (outcome.changed) {
         await remember({ before, label, turnId })
         if (!result.operations.some(op => op.type === 'fit_one_page')) guardPages(turnId, pagesBefore, result.operations)
@@ -276,7 +277,7 @@ export default function useNimbusTurns({ turns, setTurns, adapter, available, en
         adapterRef.current.onAction?.(result.action)
         return
       }
-      await runInstant(turnId, feature.label, result)
+      await runInstant(turnId, feature.label, result, feature.then ?? null)
       return
     }
 
@@ -351,6 +352,9 @@ export default function useNimbusTurns({ turns, setTurns, adapter, available, en
     }
   }
 
+  /** Leave one suggestion out. */
+  const dismissItem = (turn, item) => updateItem(turn.id, item.id, { status: 'dismissed' })
+
   const applyAll = async turn => {
     for (const item of turn.items ?? []) {
       if (item.status !== 'ready' || item.id === 'fit') continue
@@ -396,6 +400,6 @@ export default function useNimbusTurns({ turns, setTurns, adapter, available, en
   return {
     busy, phase, task, previewing, pendingQuestion, allowance, canUndo: undoCount > 0,
     runFeature, runCheck, stop, notice, reset, undoLast, closeTask, refreshAllowance, submitAnswer,
-    previewOption, applyOption, previewItem, applyItem, applyAll, askItem, cancelQuestion: () => setPendingQuestion(null)
+    previewOption, applyOption, previewItem, applyItem, applyAll, dismissItem, askItem, cancelQuestion: () => setPendingQuestion(null)
   }
 }

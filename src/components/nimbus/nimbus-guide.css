@@ -164,3 +164,11 @@ button.nimbus-check-title { cursor: pointer; }
 [data-resolved-theme="dark"] :is(.nimbus-checks ul, .nimbus-check-go) { border-color: #36415c; background: #121a2b; }
 [data-resolved-theme="dark"] .nimbus-checks li + li { border-color: #36415c; }
 .studio-canvas .is-check-shown { border-radius: 2px; background: #fff3bf; box-shadow: 0 0 0 3px #fff3bf; }
+
+/* A suggestion's text before and after. */
+.nimbus-change { display: grid; gap: 3px; margin-top: 3px; font-size: 12px; line-height: 1.4; white-space: pre-line; }
+.nimbus-change del { padding: 3px 7px; border-radius: 6px; background: #fdeceb; color: #8a2c20; text-decoration: line-through; text-decoration-color: rgba(138, 44, 32, .45); }
+.nimbus-change ins { padding: 3px 7px; border-radius: 6px; background: #e9f7ee; color: #14532d; text-decoration: none; }
+.nimbus-skip { justify-self: start; }
+[data-resolved-theme="dark"] .nimbus-change del { background: rgba(220, 38, 38, .16); color: #fca5a5; }
+[data-resolved-theme="dark"] .nimbus-change ins { background: rgba(22, 163, 74, .16); color: #86efac; }

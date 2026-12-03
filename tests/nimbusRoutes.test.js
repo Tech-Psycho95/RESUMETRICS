@@ -34,58 +34,54 @@ try {
   // Free instructions are gone; unknown features and bad answers are refused before any AI call.
   assert.equal((await call('free', { instruction: 'make it better' })).events[0].code, 'menu_only')
   assert.equal((await call('free', { feature: 'hack' })).events[0].code, 'unknown_feature')
-  assert.equal((await call('free', { feature: 'spacing', answers: { feel: 'crowded' } })).events[0].code, 'unknown_feature', 'Instant features never reach the server')
-  assert.equal((await call('free', { feature: 'summary-shorten', answers: { length: '9 lines' } })).events[0].code, 'invalid_answer')
-  assert.equal((await call('free', { feature: 'bullets-order', answers: { entry: 'experience.7' } })).events[0].code, 'invalid_answer')
-  assert.equal((await call('free', { feature: 'bullets-write', answers: { entry: 'experience.0' } })).events[0].code, 'invalid_answer', 'a required question was skipped')
+  assert.equal((await call('free', { feature: 'one-page' })).events[0].code, 'unknown_feature', 'tools without AI never reach the server')
+  assert.equal((await call('free', { feature: 'summary', answers: { role: 'Developer', length: '9 lines' } })).events[0].code, 'invalid_answer')
+  assert.equal((await call('free', { feature: 'improve-bullets', answers: { scope: 'entry', entry: 'experience.7' } })).events[0].code, 'invalid_answer')
+  assert.equal((await call('free', { feature: 'add-notes' })).events[0].code, 'invalid_answer', 'a required question was skipped')
   assert.equal(await usedOn('free'), 0)
 
-  // Pro features (and Pro answers, like spelling for the whole resume) need Pro.
-  assert.equal((await call('free', { feature: 'trim' })).status, 403)
-  assert.equal((await call('free', { feature: 'spelling', answers: { scope: 'whole' } })).status, 403)
+  // Pro tools (and Pro answers, like improving the whole resume) need Pro.
+  assert.equal((await call('free', { feature: 'one-page-cut' })).status, 403)
+  assert.equal((await call('free', { feature: 'improve-bullets', answers: { scope: 'whole' } })).status, 403)
 
-  // A result counts one AI edit and streams its task id first.
-  const ordered = await call('free', { feature: 'bullets-order', answers: { entry: 'experience.0' } })
-  assert.equal(ordered.status, 200)
-  assert.equal(ordered.events[0].type, 'task')
-  assert.ok(ordered.events.some(event => event.type === 'step' && event.operations[0].type === 'replace_bullets'))
-  assert.deepEqual(ordered.done.usage, { used: 1, limit: AI_EDITS_PER_RESUME.free })
-  assert.equal(ordered.done.counted, true)
-
-  // An answer outside the feature's operations is rejected, repaired, then given back (nothing counted).
-  const refused = await call('free', { feature: 'headline-write', answers: { role: 'Developer', style: 'Title only' } })
-  assert.equal(refused.status, 200)
-  assert.equal(refused.done.counted, false)
-  assert.equal(refused.done.usage.used, 1)
-  assert.equal(await usedOn('free'), 1)
+  // A result counts one AI edit, streams its task id first, and arrives as suggestions: nothing is applied unseen.
+  const improve = { feature: 'improve-bullets', answers: { scope: 'entry', entry: 'experience.0' } }
+  const improved = await call('free', improve)
+  assert.equal(improved.status, 200)
+  assert.equal(improved.events[0].type, 'task')
+  assert.ok(!improved.events.some(event => event.type === 'step'))
+  const suggestion = improved.events.find(event => event.type === 'items').items[0]
+  assert.equal(suggestion.operations[0].type, 'set_bullet')
+  assert.equal(suggestion.changes[0].before, resumeData.experience[0].bullets[0])
+  assert.deepEqual(improved.done.usage, { used: 1, limit: AI_EDITS_PER_RESUME.free })
+  assert.equal(improved.done.counted, true)
 
   // A question doesn't count; answering it does, once, and only the stored question can be answered.
-  const asked = await call('free', { feature: 'bullet-add', answers: { entry: 'experience.0', notes: 'Mentored interns mock:question' } })
+  const asked = await call('free', { feature: 'add-notes', answers: { notes: 'Mentored interns mock:question' } })
   assert.ok(asked.events.some(event => event.type === 'question'))
   assert.equal(asked.done.counted, false)
   const taskId = asked.events[0].taskId
   assert.equal((await call('other', { taskId, followUp: { kind: 'answer', answer: 'Two interns' } })).status, 410, 'tasks belong to their owner')
   const answered = await call('free', { taskId, followUp: { kind: 'answer', answer: 'Two interns' } })
-  assert.ok(answered.events.some(event => event.type === 'step' && event.operations[0].type === 'append_bullets'))
+  assert.equal(answered.events.find(event => event.type === 'items').items[0].operations[0].type, 'append_bullets')
   assert.equal(answered.done.usage.used, 2)
   assert.equal((await call('free', { taskId, followUp: { kind: 'item', itemId: 'nope' } })).status, 400)
 
-  // A Pro suggestion list counts once; carrying out one of its suggestions is part of the same task.
-  const reviewed = await call('pro', { feature: 'trim' })
-  const items = reviewed.events.find(event => event.type === 'items').items
-  assert.equal(reviewed.done.usage.used, 1)
-  assert.ok(items.every(item => item.operations?.length), 'trim suggestions must be ready to preview and apply')
+  // A Pro suggestion list counts once.
+  const cut = await call('pro', { feature: 'one-page-cut' })
+  assert.ok(cut.events.find(event => event.type === 'items').items.every(item => item.operations?.length), 'cuts must be ready to preview and apply')
+  assert.equal(cut.done.usage.used, 1)
   assert.equal(await usedOn('pro'), 1)
 
   // Letters use the same mechanics and share the resume's count.
-  const written = await call('pro', { feature: 'letter-write', answers: { lead: 'My experience', tone: 'Warm' } }, { document: 'letter' })
+  const written = await call('pro', { feature: 'letter-write', answers: { tone: 'Warm' } }, { document: 'letter' })
   assert.equal(written.done.usage.used, 2)
-  assert.equal((await call('free', { feature: 'letter-write', answers: { lead: 'My experience', tone: 'Warm' } }, { document: 'letter' })).status, 403)
+  assert.equal((await call('free', { feature: 'letter-write', answers: { tone: 'Warm' } }, { document: 'letter' })).status, 403)
 
   // An unsaved resume can't be counted, and the allowance runs out at the plan's limit.
-  assert.equal((await call('capped', { feature: 'bullets-order', answers: { entry: 'experience.0' }, resumeId: 'resume-not-saved-00000' })).events[0].code, 'not_saved')
-  for (let index = 0; index < AI_EDITS_PER_RESUME.free; index += 1) assert.equal((await call('capped', { feature: 'bullets-order', answers: { entry: 'experience.0' }, resumeId: OTHER })).status, 200)
-  const out = await call('capped', { feature: 'bullets-order', answers: { entry: 'experience.0' }, resumeId: OTHER })
+  assert.equal((await call('capped', { feature: 'improve-bullets', answers: { scope: 'entry', entry: 'experience.0' }, resumeId: 'resume-not-saved-00000' })).events[0].code, 'not_saved')
+  for (let index = 0; index < AI_EDITS_PER_RESUME.free; index += 1) assert.equal((await call('capped', { feature: 'improve-bullets', answers: { scope: 'entry', entry: 'experience.0' }, resumeId: OTHER })).status, 200)
+  const out = await call('capped', { feature: 'improve-bullets', answers: { scope: 'entry', entry: 'experience.0' }, resumeId: OTHER })
   assert.equal(out.status, 429)
   assert.equal(out.events[0].code, 'ai_edits_used')
   assert.equal(await usedOn('capped', OTHER), AI_EDITS_PER_RESUME.free)

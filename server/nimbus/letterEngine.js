@@ -8,6 +8,7 @@ import { validateLetterTurn } from '../../shared/letterPlan.js'
 import { applyLetterOperations, createLetter, countWords, roleOf, salutationOf } from '../../shared/letterModel.js'
 import { checkFeatureTurn, featureBlock, friendlyNimbusError } from './nimbusEngine.js'
 import { featureInstruction, personWords } from '../../shared/nimbusFeatures.js'
+import { asReview } from '../../shared/reviewChanges.js'
 import { BRAND } from '../../shared/brand.js'
 
 export const LETTER_SYSTEM_PROMPT = `You are NIMBUS, the writing assistant inside the ${BRAND.name} cover letter editor. You write and edit the CONTENT of one cover letter: the recipient, greeting, paragraphs and sign-off. You do not change fonts, colours, sizes, paper or layout (the user does that in the Format panel), and you do not edit the resume itself except the header facts that print on the letter.
@@ -142,10 +143,11 @@ export async function planLetterTurn({ instruction: plain = '', context, onAttem
     maxCompletionTokens: featureRun && featureRun.tier === 'free' ? 4096 : 8192,
     validate: data => {
       const turn = validateLetterTurn(data, validationContext)
-      return featureRun ? checkFeatureTurn(turn, featureRun, resumeData) : turn
+      return featureRun ? checkFeatureTurn(turn, featureRun) : turn
     },
     fallback: error => ({ mode: 'conversation', tone: 'warning', message: friendlyNimbusError(error), failed: true }),
     onAttempt
   })
-  return { ...value, model, repaired: Boolean(repaired) }
+  const shown = featureRun?.review && !value.failed ? asReview(value, { resumeData, letter }) : value
+  return { ...shown, model, repaired: Boolean(repaired) }
 }

@@ -141,7 +141,7 @@ export function createNimbusRouter({ users = userStore, usage = nimbusUsageStore
     const limit = aiEditLimit(pro)
     let took = null
     if (uid) {
-      if (!pro && !takeFreeTurn(uid)) return response.status(429).json({ ok: false, code: 'nimbus_free_limit', error: `You’ve used today’s ${freePerDay()} free NIMBUS requests. They refresh tomorrow. Instant features still work.` })
+      if (!pro && !takeFreeTurn(uid)) return response.status(429).json({ ok: false, code: 'nimbus_free_limit', error: `You’ve used today’s ${freePerDay()} free NIMBUS requests. They refresh tomorrow. The Checks list and spelling still work.` })
       // A task counts once: its first result. Follow-ups after that (answers, carrying out its suggestions) are free.
       if (!task?.counted) {
         try {
@@ -149,7 +149,7 @@ export function createNimbusRouter({ users = userStore, usage = nimbusUsageStore
         } catch (error) {
           if (error instanceof NimbusUsageError) {
             const status = error.code === 'limit' ? 429 : 409
-            const message = error.code === 'limit' ? `You’ve used all ${limit} AI edits on this resume.${pro ? '' : ` ${BRAND.pro} gives every resume ${aiEditLimit(true)}.`} Instant features still work.` : error.message
+            const message = error.code === 'limit' ? `You’ve used all ${limit} AI edits on this resume.${pro ? '' : ` ${BRAND.pro} gives every resume ${aiEditLimit(true)}.`} The Checks list and spelling still work.` : error.message
             return response.status(status).json({ ok: false, code: error.code === 'limit' ? 'ai_edits_used' : 'not_saved', error: message, used: error.used, limit })
           }
           console.error('NIMBUS usage could not be updated:', error?.message)

@@ -53,10 +53,9 @@ import { applyNimbusOperations } from './nimbus/applyNimbusOperations.js'
 import { MIN_READABLE_BASE_SIZE } from '../shared/nimbusPlan.js'
 import useNimbusTurns, { settleLayout } from './nimbus/useNimbusTurns.js'
 import { conversationText, stableKey } from './nimbus/nimbusItems.js'
-import { runLocalFeature, SECTION_NAME_IDEAS } from './nimbus/localFeatures.js'
-import { RESUME_CATEGORIES, RESUME_FEATURES, featureForFinding } from '../shared/nimbusFeatures.js'
+import { runLocalFeature } from './nimbus/localFeatures.js'
+import { RESUME_FEATURES } from '../shared/nimbusFeatures.js'
 import { greetingFor } from './nimbus/greeting.js'
-import { scoreResume } from '../shared/resumeLint.js'
 import { resumeChecks } from '../shared/resumeChecks.js'
 import ResumeMiniature from './components/ResumeMiniature.jsx'
 import AtsScorePanel from './components/AtsScorePanel.jsx'
@@ -1924,7 +1923,7 @@ function MainPage() {
   // A job fix that needs a fact opens NIMBUS's "Add a bullet from my notes" with the job's question above it.
   const answerJdFixWithNimbus = fix => {
     setAiTab('nimbus')
-    setNimbusLaunch({ featureId: 'bullet-add', note: fix.question, nonce: Date.now() })
+    setNimbusLaunch({ featureId: 'add-notes', note: fix.question, nonce: Date.now() })
     if (!isEditorRoute) navigate('/workspace/editor')
   }
 
@@ -2119,12 +2118,7 @@ function MainPage() {
   // Instant features (src/nimbus/localFeatures.js) read the resume, sections, selection and current size and accent.
   const runLocalNimbus = (feature, answers) => {
     const latest = latestEditorStateRef.current
-    return runLocalFeature(feature.id, answers, {
-      resumeData: resumeDataRef.current ?? latest.resumeData,
-      sections: latest.resumePresentation.sections ?? {},
-      selection: selectedResumeElementRef.current,
-      style: { baseSize: latest.globalFontSize ?? null, accent: latest.resumePresentation.accentColor || selectedTemplate?.defaultTheme?.accentColor || null }
-    })
+    return runLocalFeature(feature.id)
   }
   // AI edits are counted per saved resume, so an unsaved one is saved first.
   const nimbusResumeId = async () => {
@@ -2140,15 +2134,13 @@ function MainPage() {
     usageKey: Number.isInteger(cloud?.revision) ? cloud.id : null,
     adapter: {
       snapshot: snapshotEditorState, restore: restoreHistorySnapshot, applyOperations: applyNimbusOps, buildContext: buildNimbusContext, fitToOnePage: fitResumeToOnePage,
-      runLocal: runLocalNimbus, resumeId: nimbusResumeId, onAction: action => { if (action === 'open-letter') openLetter() },
+      runLocal: runLocalNimbus, resumeId: nimbusResumeId, onAction: action => { if (action === 'open-tailor') navigate('/workspace/tailor') },
       // Changes whenever the resume or its presentation changes, so per-item undo knows about hand edits.
       stateKey: () => stableKey([resumeDataRef.current ?? latestEditorStateRef.current.resumeData, latestEditorStateRef.current.resumePresentation, latestEditorStateRef.current.globalFontSize, latestEditorStateRef.current.fontColor, selectedTemplateIdRef.current]),
       pageCount
     }
   })
   nimbusResetRef.current = nimbus.reset
-  // Free local checks and the strength score (shared/resumeLint.js): no AI, recomputed as the resume changes.
-  const resumeStrength = useMemo(() => scoreResume(resumeData ?? {}), [resumeData])
   // The Checks list: pages are counted once the template has laid the text out; spelling reports what it underlines.
   const [canvasPages, setCanvasPages] = useState(null)
   const [spellingCount, setSpellingCount] = useState(0)
@@ -2432,21 +2424,6 @@ function MainPage() {
     job: analysis?.jd ? { title: analysis.jd.title ?? '', company: analysis.jd.company ?? '' } : null,
     sections: resumePresentation.sections ?? {}
   }
-  // "For you": what the editor's checks found (no AI), most important first, then a few everyday features.
-  const nimbusSuggested = [...new Set([
-    ...resumeStrength.findings.map(finding => featureForFinding(finding.id)).filter(Boolean),
-    ...(analysis?.jd ? ['tailor', 'skills-job'] : []),
-    'spelling', 'summary-rewrite', 'bullets-entry', 'spacing', 'fit-page', 'review'
-  ])]
-  // What is selected on the page decides what comes first.
-  const selectedPath = String(selectedResumeElement?.path ?? '')
-  const nimbusForSelection = /^(experience|projects)\.\d+\.bullets\.\d+$/.test(selectedPath) ? ['bullet-rewrite', 'bullet-number', 'spelling']
-    : selectedPath === 'summary' ? ['summary-rewrite', 'summary-shorten', 'summary-role', 'spelling']
-      : selectedPath === 'headline' ? ['headline-write', 'spelling']
-        : /^skills/.test(selectedPath) ? ['skills-group', 'skills-add', 'skills-dedupe']
-          : /^(experience|projects|education)\.\d+\./.test(selectedPath) ? ['bullets-entry', 'spelling', 'entry-remove']
-            : selectedResumeElement?.id ? ['spelling', 'reset-format'] : []
-  const nimbusTypedIdeas = (question, answers) => question.suggestFrom === 'sectionNames' ? SECTION_NAME_IDEAS[answers.section] ?? [] : []
   const assistantEditor = <NimbusChat
     inputRef={assistantInputRef}
     turns={assistantMessages}
@@ -2459,11 +2436,7 @@ function MainPage() {
     pro={plan.pro}
     onUpgrade={() => navigate('/plan')}
     features={RESUME_FEATURES}
-    categories={RESUME_CATEGORIES}
     featureContext={nimbusContext}
-    suggested={nimbusSuggested}
-    selectionFeatures={nimbusForSelection}
-    typedSuggestions={nimbusTypedIdeas}
     launch={nimbusLaunch}
     documentNoun="resume"
     checks={checks}

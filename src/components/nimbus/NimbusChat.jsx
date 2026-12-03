@@ -70,16 +70,22 @@ function Item({ turn, item, actions, busy, onUpgrade }) {
     <div className="nimbus-item-body">
       <span className="nimbus-item-title">{item.title}{item.status === 'locked' && <small className="nimbus-pro">PRO</small>}</span>
       {item.why && <span className="nimbus-item-why">{item.why}</span>}
+      {item.status !== 'applied' && item.changes?.map((change, index) => <span className="nimbus-change" key={index}>
+        {change.before && <del>{change.before}</del>}
+        {change.after && <ins>{change.after}</ins>}
+      </span>)}
       {item.note && <span className="nimbus-item-note">{item.note}</span>}
+      {item.changes?.length > 0 && item.status === 'ready' && <button type="button" className="nimbus-link nimbus-skip" disabled={busy} onClick={() => { preview(false); actions.dismissItem(turn, item) }}>Skip</button>}
     </div>
   </li>
 }
 
 function Items({ turn, actions, busy, pro, onUpgrade }) {
-  if (!turn.items?.length || !actions) return null
-  const ready = turn.items.filter(item => item.status === 'ready' && item.id !== 'fit').length
+  const items = (turn.items ?? []).filter(item => item.status !== 'dismissed')
+  if (!items.length || !actions) return null
+  const ready = items.filter(item => item.status === 'ready' && item.id !== 'fit').length
   return <div className="nimbus-items-wrap">
-    <ol className="nimbus-items">{turn.items.map(item => <Item key={item.id} turn={turn} item={item} actions={actions} busy={busy} onUpgrade={onUpgrade} />)}</ol>
+    <ol className="nimbus-items">{items.map(item => <Item key={item.id} turn={turn} item={item} actions={actions} busy={busy} onUpgrade={onUpgrade} />)}</ol>
     {ready > 1 && <button type="button" className="nimbus-apply-all" disabled={busy} onClick={() => pro ? actions.applyAll(turn) : onUpgrade?.()}>
       {pro ? `Apply all ${ready}` : <>Apply all {ready} <small className="nimbus-pro">PRO</small></>}
     </button>}
@@ -138,7 +144,7 @@ function Allowance({ allowance, documentNoun }) {
   if (!allowance?.limit) return null
   const left = Math.max(0, allowance.limit - allowance.used)
   const share = Math.min(1, allowance.used / allowance.limit)
-  return <p className={`nimbus-allowance${left === 0 ? ' is-empty' : ''}`} title="Instant features don’t use AI edits.">
+  return <p className={`nimbus-allowance${left === 0 ? ' is-empty' : ''}`}>
     <span className="nimbus-allowance-ring" style={{ '--share': share }} aria-hidden="true" />
     <span><b>{left} of {allowance.limit}</b> AI edits left on this {documentNoun === 'letter' ? 'resume and letter' : 'resume'}</span>
   </p>
@@ -148,7 +154,7 @@ function FeatureCard({ feature, state, onPick }) {
   return <li>
     <button type="button" className={`nimbus-card${state.locked ? ' is-locked' : ''}`} disabled={!state.ok && !state.locked} onClick={() => onPick(feature)} title={state.reason || feature.blurb}>
       <span className="nimbus-card-title">{feature.label}
-        {feature.engine === 'local' ? <small className="nimbus-tag is-instant">Instant</small> : state.locked ? <small className="nimbus-pro">PRO</small> : <small className="nimbus-tag">AI</small>}
+        {state.locked && <small className="nimbus-pro">PRO</small>}
       </span>
       <span className="nimbus-card-blurb">{state.ok || state.locked ? feature.blurb : state.reason}</span>
     </button>
@@ -156,18 +162,17 @@ function FeatureCard({ feature, state, onPick }) {
 }
 
 /**
- * NIMBUS (docs/nimbus-features-plan.md): no free chat box. The menu lists what NIMBUS can do; picking a feature opens
+ * NIMBUS: no free chat box. The menu shows the checks and the few tools; picking a tool opens
  * the chat bar, where NIMBUS asks that feature's questions one at a time. The task then runs (steps, suggestions or
  * option cards), and when it is finished the menu comes back and the task joins the Executed list under the cloud.
  *
- * features / categories: the catalogue (shared/nimbusFeatures.js). featureContext: { resumeData, letter, selection,
- * job, sections } for availability and chips. suggested: [feature id] from the editor's checks. selectionFeatures:
- * [feature id] for what is selected on the page. typedSuggestions(question, answers): chips for typed answers.
+ * features: the tools (shared/nimbusFeatures.js). featureContext: { resumeData, letter, selection, job } for
+ * availability and chips.
  */
 export default function NimbusChat({
   turns, busy, phase, task, available, unavailableText = 'Open a resume to use NIMBUS', greeting = null, actions = null,
-  pro = false, onUpgrade = null, features = [], categories = [], featureContext = {}, suggested = [], selectionFeatures = [],
-  typedSuggestions = () => [], inputRef, documentNoun = 'resume', launch = null, checks = null, onShowCheck = null
+  pro = false, onUpgrade = null, features = [], featureContext = {},
+  inputRef, documentNoun = 'resume', launch = null, checks = null, onShowCheck = null
 }) {
   const sectionRef = useRef(null)
   const stageRef = useRef(null)
@@ -175,8 +180,6 @@ export default function NimbusChat({
   const input = inputRef ?? localInputRef
   const [draft, setDraft] = useState(null) // { feature, answers, log }
   const [text, setText] = useState('')
-  const [query, setQuery] = useState('')
-  const [tab, setTab] = useState('for-you')
   const [executedOpen, setExecutedOpen] = useState(false)
   const [openEntry, setOpenEntry] = useState(null)
   const pending = actions?.pendingQuestion ?? null
@@ -192,7 +195,7 @@ export default function NimbusChat({
 
   // A finished task with nothing left to do leaves the stage on its own; the menu comes back.
   useEffect(() => {
-    if (!live || busy || open || live.status === 'error' || live.upgrade) return undefined
+    if (!live || busy || open || live.status === 'error' || live.upgrade || live.next) return undefined
     const settled = (live.steps ?? []).length > 0 ? 1400 : 3200
     const timer = window.setTimeout(() => actions?.closeTask(live.id), settled)
     return () => window.clearTimeout(timer)
@@ -210,11 +213,7 @@ export default function NimbusChat({
     return { ok: !locked, locked, reason: '' }
   }
   const byId = useMemo(() => new Map(features.map(feature => [feature.id, feature])), [features])
-  const forYou = [...new Set([...selectionFeatures, ...suggested])].map(id => byId.get(id)).filter(Boolean)
-  const search = query.trim().toLowerCase()
-  const shown = search
-    ? features.filter(feature => `${feature.label} ${feature.blurb} ${feature.category}`.toLowerCase().includes(search))
-    : tab === 'for-you' ? forYou : features.filter(feature => feature.category === tab)
+  const shown = features.filter(feature => !feature.hidden)
 
   // ---- Asking the feature's questions ----
   const question = draft ? questionsToAsk(draft.feature, draft.answers).find(item => !(item.id in draft.answers)) ?? null : null
@@ -240,7 +239,6 @@ export default function NimbusChat({
     const state = stateOf(feature)
     if (state.locked) { onUpgrade?.(); return }
     if (!state.ok) return
-    setQuery('')
     advance({ feature, answers: {}, log: [] })
   }
   const answer = (value, label = value) => {
@@ -272,7 +270,6 @@ export default function NimbusChat({
   }, [launch?.nonce]) // eslint-disable-line react-hooks/exhaustive-deps
 
   const chips = question ? choicesFor(question, featureContext) : []
-  const typedIdeas = question?.kind === 'text' ? typedSuggestions(question, draft?.answers ?? {}) : []
   const typing = Boolean(question && (question.kind === 'text' || question.allowTyped)) || Boolean(pending)
   useEffect(() => { if (typing) window.setTimeout(() => input.current?.focus(), 0) }, [typing, question?.id, pending?.text]) // eslint-disable-line react-hooks/exhaustive-deps
 
@@ -321,7 +318,7 @@ export default function NimbusChat({
 
     <div className="nimbus-stage" ref={stageRef} role="log" aria-live="polite">
       {stage === 'task' && <div className="nimbus-turn">
-        <p className="nimbus-stage-title"><b>{live.task.label}</b>{live.task.engine === 'local' && <small className="nimbus-tag is-instant">Instant</small>}</p>
+        <p className="nimbus-stage-title"><b>{live.task.label}</b></p>
         <TaskBody turn={live} actions={actions} busy={busy} pro={pro} onUpgrade={onUpgrade} animate={isRecent(live)} />
         {pending && pending.turnId === live.id && pending.itemId && <p className="nimbus-msg is-nimbus">{pending.text}</p>}
         {pending && pending.turnId === live.id && pending.quickReplies?.length > 0 && <div className="nimbus-quick" role="group" aria-label="Quick replies">
@@ -330,12 +327,13 @@ export default function NimbusChat({
         <div className="nimbus-task-actions">
           {busy && <button type="button" className="nimbus-link" onClick={actions.stop}>Stop</button>}
           {!busy && actions?.canUndo && changedSomething(live) && <button type="button" className="nimbus-link" onClick={undo}>Undo</button>}
-          {!busy && (open || live.status === 'error' || live.upgrade) && <button type="button" className="nimbus-done" onClick={() => actions.closeTask(live.id)}>Done</button>}
+          {!busy && live.next && byId.get(live.next) && <button type="button" className="nimbus-done" onClick={() => { actions.closeTask(live.id); pick(byId.get(live.next)) }}>{byId.get(live.next).label}{byId.get(live.next).tier === 'pro' && !pro && <small className="nimbus-pro">PRO</small>}</button>}
+          {!busy && (open || live.status === 'error' || live.upgrade || live.next) && <button type="button" className="nimbus-done" onClick={() => actions.closeTask(live.id)}>Done</button>}
         </div>
       </div>}
 
       {stage === 'asking' && <div className="nimbus-turn">
-        <p className="nimbus-stage-title"><b>{draft.feature.label}</b>{draft.feature.engine === 'local' && <small className="nimbus-tag is-instant">Instant</small>}</p>
+        <p className="nimbus-stage-title"><b>{draft.feature.label}</b></p>
         {draft.note && <p className="nimbus-msg is-nimbus nimbus-note">{draft.note}</p>}
         <Answers answers={draft.log} />
         {question && <>
@@ -346,9 +344,6 @@ export default function NimbusChat({
             </button>)}
           </div>}
           {question.kind !== 'text' && !question.allowTyped && chips.length === 0 && <p className="nimbus-msg is-nimbus is-warning">There’s nothing to pick yet.</p>}
-          {typedIdeas.length > 0 && <div className="nimbus-quick" role="group" aria-label="Ideas">
-            {typedIdeas.map(idea => <button key={idea} type="button" className="nimbus-chip" onClick={() => answer(idea)}>{idea}</button>)}
-          </div>}
         </>}
         <div className="nimbus-task-actions">
           <button type="button" className="nimbus-link" onClick={back}>Back</button>
@@ -358,22 +353,13 @@ export default function NimbusChat({
       </div>}
 
       {stage === 'menu' && <div className="nimbus-menu">
-        <p className="nimbus-msg is-nimbus">{!available ? unavailableText : executed.length ? 'What should we do next?' : `${greeting ?? 'Hi, I’m NIMBUS. What should I work on?'} Pick a feature below.`}</p>
+        <p className="nimbus-msg is-nimbus">{!available ? unavailableText : executed.length ? 'What should we do next?' : greeting ?? 'Hi, I’m NIMBUS. What should I work on?'}</p>
         {lastNotice && <p className={`nimbus-msg is-nimbus${lastNotice.tone === 'warning' ? ' is-warning' : ''}`}>{lastNotice.text}</p>}
-        <Allowance allowance={allowance} documentNoun={documentNoun} />
         {actions?.canUndo && !busy && <button type="button" className="nimbus-link nimbus-undo-last" onClick={undo}>Undo NIMBUS’s last change</button>}
         {available && checks && <ChecksList checks={checks} busy={busy} onFix={check => actions?.runCheck(check)} onShow={path => onShowCheck?.(path)}
           onTool={id => { const feature = byId.get(id); if (feature) pick(feature) }} />}
-        <label className="nimbus-search">
-          <svg viewBox="0 0 20 20" aria-hidden="true"><circle cx="9" cy="9" r="5.5" /><path d="m13.2 13.2 3.3 3.3" /></svg>
-          <input type="search" value={query} onChange={event => setQuery(event.target.value)} placeholder={`Search ${features.length} features`} aria-label="Find a NIMBUS feature" disabled={!available} />
-        </label>
-        {!search && <div className="nimbus-tabs" role="tablist" aria-label="Feature groups">
-          {[{ id: 'for-you', label: 'For you' }, ...categories].map(category => <button key={category.id} type="button" role="tab" aria-selected={tab === category.id} className={tab === category.id ? 'is-active' : ''} onClick={() => setTab(category.id)}>{category.label}</button>)}
-        </div>}
-        {shown.length === 0
-          ? <p className="nimbus-menu-empty">{search ? 'No feature matches that.' : 'Nothing to suggest right now. Pick a group above.'}</p>
-          : <ul className="nimbus-cards">{shown.map(feature => <FeatureCard key={feature.id} feature={feature} state={stateOf(feature)} onPick={pick} />)}</ul>}
+        <ul className="nimbus-cards">{shown.map(feature => <FeatureCard key={feature.id} feature={feature} state={stateOf(feature)} onPick={pick} />)}</ul>
+        <Allowance allowance={allowance} documentNoun={documentNoun} />
       </div>}
     </div>
 

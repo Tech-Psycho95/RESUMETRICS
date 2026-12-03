@@ -8,8 +8,8 @@ import { normalizeLayout } from '../../shared/resumeLayout.js'
 import { lintResume, summarizeFindings } from '../../shared/resumeLint.js'
 import { BRAND } from '../../shared/brand.js'
 import { NimbusPlanError } from '../../shared/nimbusPlan.js'
-import { fingerprint } from '../../shared/nimbusResumeOps.js'
 import { featureInstruction, personWords } from '../../shared/nimbusFeatures.js'
+import { asReview } from '../../shared/reviewChanges.js'
 
 const catalogue = JSON.parse(readFileSync(new URL('../../src/fonts/fontCatalogue.json', import.meta.url), 'utf8'))
 const fontIds = new Set(catalogue.map(font => font.id))
@@ -142,53 +142,30 @@ const clean = (value, max) => String(value ?? '').replace(/\u0000/g, '').slice(0
 // An edit task may also come back as suggestions to approve (still limited to the feature's operations).
 export const RESULT_MODES = Object.freeze({
   edit: ['edit', 'suggest', 'question', 'conversation', 'refuse'],
-  suggest: ['suggest', 'edit', 'question', 'conversation', 'refuse'],
-  options: ['options', 'conversation', 'refuse']
+  suggest: ['suggest', 'edit', 'question', 'conversation', 'refuse']
 })
-const OPTION_KINDS = { font: ['font'], colours: ['colour', 'palette'], templates: ['template'] }
 
-/** The system-prompt block that pins the model to one feature. */
+/** The system-prompt block that pins the model to one tool. */
 export function featureBlock(feature) {
-  const ops = Array.isArray(feature.ops) ? (feature.ops.length ? ` Use ONLY these operations: ${feature.ops.join(', ')}.` : ' Use no operations.') : ''
+  const ops = Array.isArray(feature.ops) ? ` Use ONLY these operations: ${feature.ops.join(', ')}.` : ''
   const mode = feature.mode === 'edit'
     ? 'Reply mode "edit" (one step per part); mode "question" only when a fact you need is missing; mode "conversation" when there is nothing to change.'
-    : feature.mode === 'suggest' ? 'Reply mode "suggest" with items; mode "conversation" when nothing is worth suggesting.' : 'Reply mode "options".'
-  return `\nFEATURE: ${feature.id}. The person chose "${feature.label}" from the NIMBUS menu and answered its questions; USER REQUEST is built from those answers. Do exactly this task and nothing else. ${mode}${ops} When there is nothing to change, reply {"mode":"conversation","message":"…why not…"}; never send an edit or a step without operations.`
+    : 'Reply mode "suggest" with items; mode "conversation" when nothing is worth suggesting.'
+  return `\nFEATURE: ${feature.id}. The person chose "${feature.label}" from the NIMBUS tools and answered its questions; USER REQUEST is built from those answers. Do exactly this task and nothing else. ${mode}${ops} When there is nothing to change, reply {"mode":"conversation","message":"…why not…"}; never send an edit or a step without operations.`
 }
 
 const operationsOf = turn => [...(turn.steps ?? []).flatMap(step => step.operations ?? []), ...(turn.items ?? []).flatMap(item => item.operations ?? [])]
-const multiset = values => values.map(value => fingerprint(value)).filter(Boolean).sort().join('\u0001')
 
-/** Extra checks for a feature's turn on top of validateNimbusTurn; throws NimbusPlanError so the model repairs it. */
-export function checkFeatureTurn(turn, feature, resumeData = {}) {
+/** Extra checks for a tool's turn on top of validateNimbusTurn; throws NimbusPlanError so the model repairs it. */
+export function checkFeatureTurn(turn, feature) {
   if (!RESULT_MODES[feature.mode].includes(turn.mode)) throw new NimbusPlanError(`This task answers in mode "${feature.mode}", not "${turn.mode}".`)
   if (Array.isArray(feature.ops)) {
     const outside = operationsOf(turn).find(operation => !feature.ops.includes(operation.type))
-    if (outside) throw new NimbusPlanError(`${outside.type} is not part of this task. Use only: ${feature.ops.join(', ') || 'no operations'}.`)
+    if (outside) throw new NimbusPlanError(`${outside.type} is not part of this task. Use only: ${feature.ops.join(', ')}.`)
   }
-  if (turn.mode === 'options' && OPTION_KINDS[feature.id] && !OPTION_KINDS[feature.id].includes(turn.options?.kind)) throw new NimbusPlanError(`This task offers ${OPTION_KINDS[feature.id].join(' or ')} choices.`)
-  const headline = String(resumeData?.headline ?? '').trim()
-  for (const operation of operationsOf(turn)) {
-    if (operation.type !== 'set_field' || operation.target !== 'headline') continue
-    const value = String(operation.value ?? '').replace(/\s+/g, ' ').trim()
-    const words = value ? value.split(/\s+/).length : 0
-    if (!value || words > 10 || value.length > 80) throw new NimbusPlanError('Keep the headline to 10 words and about 80 characters, using only facts already on the resume.')
-    if (headline && value !== headline) {
-      const comparable = text => text.toLowerCase().replace(/&/g, ' and ').replace(/[^a-z0-9]+/g, ' ').replace(/\s+/g, ' ').trim()
-      if (comparable(value) === comparable(headline)) throw new NimbusPlanError('That headline change is only punctuation or a one-word contraction. Keep the valid wording or make a meaningful improvement.')
-    }
-  }
-  if (feature.check === 'reorder-only') {
-    for (const operation of operationsOf(turn)) {
-      const current = resumeData?.[operation.section]?.[operation.itemIndex]?.bullets ?? []
-      if (multiset(operation.values ?? []) !== multiset(current)) throw new NimbusPlanError('Reorder the existing bullets only: the same bullets, word for word, in a new order.')
-    }
-  }
-  if (feature.check === 'same-skills') {
-    const skills = { ...(resumeData?.skills ?? {}) }
-    for (const operation of operationsOf(turn)) skills[operation.category] = operation.values
-    const before = multiset(Object.values(resumeData?.skills ?? {}).flat())
-    if (multiset(Object.values(skills).flat()) !== before) throw new NimbusPlanError('Regroup the skills that are listed: add none and drop none.')
+  if (feature.fields) {
+    const other = operationsOf(turn).find(operation => operation.type === 'set_field' && !feature.fields.includes(operation.target))
+    if (other) throw new NimbusPlanError(`This task only changes the ${feature.fields.join(', ')}, not the ${other.target}.`)
   }
   return turn
 }
@@ -324,7 +301,7 @@ export async function planNimbusTurn({ instruction: plain = '', context, onAttem
     // First attempt: every part must pass, so the model repairs a refused part. Second attempt: keep what passed.
     validate: (data, { attempt } = {}) => {
       const turn = validateNimbusTurn(keepToRequest(data, instruction), { ...validationContext, strictSteps: attempt === 1 })
-      return featureRun ? checkFeatureTurn(turn, featureRun, resumeData) : turn
+      return featureRun ? checkFeatureTurn(turn, featureRun) : turn
     },
     // `failed` tells the route the AI never produced a result, so the person's AI edit is given back.
     fallback: error => ({ mode: 'conversation', tone: 'warning', message: friendlyNimbusError(error), failed: true }),
@@ -335,7 +312,9 @@ export async function planNimbusTurn({ instruction: plain = '', context, onAttem
     const names = new Map((context.templates ?? []).map(template => [template?.id, clean(template?.name, 60)]))
     value.options.choices = value.options.choices.map(choice => ({ ...choice, templateName: names.get(choice.templateId) || choice.templateId }))
   }
-  return { ...value, model, repaired: Boolean(repaired) }
+  // Reviewed tools show every change before and after; nothing is applied until the person accepts it.
+  const shown = featureRun?.review && !value.failed ? asReview(value, { resumeData }) : value
+  return { ...shown, model, repaired: Boolean(repaired) }
 }
 
 export const nimbusCatalogue = { fontIds, bodyFontIds }
