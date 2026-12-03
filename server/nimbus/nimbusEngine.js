@@ -1,3 +1,4 @@
+import { fingerprint } from '../../shared/nimbusResumeOps.js'
 import { readFileSync } from 'node:fs'
 import { normalizeResumeData } from '../services/resumeData.js'
 import { runStructuredTask } from '../ai/runTask.js'
@@ -175,7 +176,7 @@ export function checkStyle(turn, { answers = {}, source = '' } = {}) {
 }
 
 /** Extra checks for a tool's turn on top of validateNimbusTurn; throws NimbusPlanError so the model repairs it. */
-export function checkFeatureTurn(turn, feature) {
+export function checkFeatureTurn(turn, feature, resume = {}) {
   if (!RESULT_MODES[feature.mode].includes(turn.mode)) throw new NimbusPlanError(`This task answers in mode "${feature.mode}", not "${turn.mode}".`)
   if (Array.isArray(feature.ops)) {
     const outside = operationsOf(turn).find(operation => !feature.ops.includes(operation.type))
@@ -185,7 +186,33 @@ export function checkFeatureTurn(turn, feature) {
     const other = operationsOf(turn).find(operation => operation.type === 'set_field' && !feature.fields.includes(operation.target))
     if (other) throw new NimbusPlanError(`This task only changes the ${feature.fields.join(', ')}, not the ${other.target}.`)
   }
+  for (const operation of operationsOf(turn)) {
+    if (feature.keepFacts) checkKeptNumbers(operation, resume)
+    if (feature.reorderOnly) checkReorder(operation, resume)
+    if (feature.maxWords && operation.type === 'set_field' && String(operation.value).split(/\s+/).filter(word => /[\p{L}\p{N}]/u.test(word)).length > feature.maxWords) {
+      throw new NimbusPlanError(`Keep the ${operation.target} to at most ${feature.maxWords} words.`)
+    }
+  }
   return turn
+}
+
+const figuresIn = value => String(value ?? '').match(/\d[\d,.]*\d|\d/g)?.map(figure => figure.replace(/,/g, '')) ?? []
+// A rewrite for wording must not lose a number the line had.
+function checkKeptNumbers(operation, resume) {
+  const before = operation.type === 'set_bullet' ? resume?.[operation.section]?.[operation.itemIndex]?.bullets?.[operation.bulletIndex]
+    : operation.type === 'set_field' ? resume?.[operation.target] : null
+  const kept = new Set(figuresIn(operation.value))
+  const lost = figuresIn(before).filter(figure => !kept.has(figure))
+  if (lost.length) throw new NimbusPlanError(`Keep every number of the original line: ${lost.join(', ')} went missing.`)
+}
+// A reorder is only a reorder: the same lines, and jobs and education stay where they are.
+function checkReorder(operation, resume) {
+  if (operation.type === 'move_item') {
+    if (operation.section !== 'projects') throw new NimbusPlanError('Only projects may move: jobs and education stay newest first.')
+    return
+  }
+  const same = value => [...(value ?? [])].map(fingerprint).sort().join('|')
+  if (same(operation.values) !== same(resume?.[operation.section]?.[operation.itemIndex]?.bullets)) throw new NimbusPlanError('Copy this entry’s bullets exactly, only in a new order: add, drop and reword nothing.')
 }
 
 // Empty fields and import notes carry no information for the model; dropping them keeps the prompt short.
@@ -328,7 +355,7 @@ export async function planNimbusTurn({ instruction: plain = '', context, onAttem
       const turn = validateNimbusTurn(keepToRequest(data, instruction), { ...validationContext, strictSteps: attempt === 1 })
       if (!featureRun) return turn
       if (attempt === 1) checkStyle(turn, { answers: run.answers, source: validationContext.sourceText })
-      return checkFeatureTurn(turn, featureRun)
+      return checkFeatureTurn(turn, featureRun, resumeData)
     },
     // `failed` tells the route the AI never produced a result, so the person's AI edit is given back.
     fallback: error => ({ mode: 'conversation', tone: 'warning', message: friendlyNimbusError(error), failed: true }),

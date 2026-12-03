@@ -54,7 +54,7 @@ The product name lives in `shared/brand.js`. Environment variables, storage keys
 | | |
 | --- | --- |
 | **Start your way** | Upload a PDF, Word or text resume, import from LinkedIn, or start from a blank page. |
-| **NIMBUS, the AI editor** | A short list of checks that need no AI, plus a few tools: tailor to a job, add from my notes, improve bullets, summary and fit to one page. Every AI change is shown before and after, and is checked so no new numbers, employers, dates, skills or certificates appear that you never gave. |
+| **NIMBUS, the AI editor** | A short list of checks that need no AI, plus a few tools: tailor to a job, make it ATS-ready, fix my English, improve bullets, put results first, lead with your best, headline, summary, add from my notes and fit to one page. Every AI change is shown before and after, and is checked so no new numbers, employers, dates, skills or certificates appear that you never gave. |
 | **Spelling and grammar** | Underlined on the page as you work, checked in the browser with [Harper](https://github.com/Automattic/harper). |
 | **24 templates, 131 fonts** | Original layouts with full control over fonts, sizes, colours, spacing and alignment in the format panel. |
 | **Job tailoring** *(Pro)* | Paste a job post to get its keywords, a match score and one-click fixes for what your resume is missing. |

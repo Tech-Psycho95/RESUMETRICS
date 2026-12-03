@@ -14,7 +14,7 @@ const itemFields = {
 }
 const bulletSections = new Set(['experience', 'projects'])
 const detailSections = new Set(['education'])
-const listTargets = new Set(['certifications', 'achievements'])
+const listTargets = new Set(['certifications', 'achievements', 'languages'])
 const skillCategories = new Set(['languages', 'frameworks', 'tools', 'databases', 'softSkills', 'other'])
 const fontFamilies = new Set(['inter', 'dm-sans', 'space-grotesk', 'merriweather', 'georgia', 'arial'])
 const fontSizes = new Set([12, 14, 16, 18, 20, 24])

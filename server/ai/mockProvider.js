@@ -74,6 +74,15 @@ function featureTurn(featureId, prompt, resume, itemIndex) {
     if (answer) return { mode: 'edit', message: 'Mock NIMBUS used your answer.', steps: [{ title: 'Rewrite a bullet', operations: [{ type: 'set_bullet', section: 'experience', itemIndex: 0, bulletIndex: 0, expect: first, value: answer }] }] }
     return { mode: 'suggest', message: 'Mock NIMBUS has a question.', items: [{ title: 'How many people?', why: 'Mock.', kind: 'info', impact: 'high', question: { text: 'How many people did this reach?', quickReplies: ['Under 100', 'I don’t know'] } }] }
   }
+  if (featureId === 'fix-english' || featureId === 'results-first') {
+    const bullet = resume?.experience?.[0]?.bullets?.[0]
+    if (bullet) return { mode: 'suggest', message: 'Mock NIMBUS tidied one line.', items: [{ title: 'No full stop', why: 'Mock.', kind: 'rewrite', impact: 'low', operations: [{ type: 'set_bullet', section: 'experience', itemIndex: 0, bulletIndex: 0, expect: bullet, value: bullet.endsWith('.') ? bullet : bullet + '.' }] }] }
+  }
+  if (featureId === 'strongest-first') {
+    const bullets = resume?.experience?.[0]?.bullets ?? []
+    if (bullets.length > 1) return { mode: 'suggest', message: 'Mock NIMBUS has a better order.', items: [{ title: 'Lead with the last bullet', why: 'Mock.', kind: 'reorder', impact: 'medium', operations: [{ type: 'replace_bullets', section: 'experience', itemIndex: 0, values: [bullets.at(-1), ...bullets.slice(0, -1)] }] }] }
+  }
+  if (featureId === 'headline') return { mode: 'edit', message: 'Mock NIMBUS wrote a headline.', steps: [{ title: 'Write the headline', operations: [{ type: 'set_field', target: 'headline', value: resume?.experience?.[0]?.role || 'Professional' }] }] }
   if (featureId === 'add-notes') {
     const note = (request.match(/Notes: ([^\n]+)/)?.[1] ?? 'Shipped it').replace(/mock:question/g, '').trim()
     return { mode: 'edit', message: 'Mock NIMBUS added a bullet.', steps: [{ title: 'Add a bullet', operations: [{ type: 'append_bullets', section: 'experience', itemIndex: 0, values: [note] }] }] }

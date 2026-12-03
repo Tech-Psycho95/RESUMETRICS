@@ -20,13 +20,17 @@ const ctx = (extra = {}) => ({ resumeData: resume(), ...extra })
 const letter = { ...createLetter(), paragraphs: [{ id: 'p1', kind: 'opening', text: 'Hello Northwind.' }, { id: 'p2', kind: 'closing', text: 'Thanks for reading.' }] }
 
 // ---- Catalogue shape: a few tools, each well formed ----
-assert.deepEqual(RESUME_FEATURES.filter(feature => !feature.hidden).map(feature => feature.id), ['tailor', 'add-notes', 'improve-bullets', 'summary', 'one-page'])
+assert.deepEqual(RESUME_FEATURES.filter(feature => !feature.hidden).map(feature => feature.id), ['tailor', 'ats-ready', 'fix-english', 'improve-bullets', 'results-first', 'strongest-first', 'headline', 'summary', 'add-notes', 'one-page'])
 assert.deepEqual(LETTER_FEATURES.map(feature => feature.id), ['letter-write', 'letter-rewrite'])
 const RESUME_OPS = new Set([...CONTENT_OPERATIONS, ...RESUME_CONTENT_OPERATIONS])
 for (const [features, ops] of [[RESUME_FEATURES, RESUME_OPS], [LETTER_FEATURES, LETTER_OPERATIONS]]) {
   for (const feature of features) {
     assert.ok(['local', 'ai'].includes(feature.engine) && ['free', 'pro'].includes(feature.tier) && feature.label && feature.blurb, feature.id)
-    if (feature.engine === 'local') { assert.ok(runLocalFeature(feature.id).action || runLocalFeature(feature.id).operations.length, feature.id); continue }
+    if (feature.engine === 'local') {
+      const run = runLocalFeature(feature.id, { resumeData: { headline: 'Nurse ⭐', experience: [], skills: {} } })
+      assert.ok(run.action || run.operations.length, feature.id)
+      continue
+    }
     assert.ok(['edit', 'suggest'].includes(feature.mode), `${feature.id}: mode`)
     assert.equal(feature.review, true, `${feature.id}: nothing is applied unseen`)
     for (const op of feature.ops) assert.ok(ops.has(op), `${feature.id}: ${op}`)
