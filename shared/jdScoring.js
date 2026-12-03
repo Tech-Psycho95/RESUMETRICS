@@ -18,12 +18,14 @@ export function resumeTextParts(resume = {}) {
   const projects = list(resume.projects)
   const bullets = [...experience.flatMap(item => list(item?.bullets)), ...projects.flatMap(item => list(item?.bullets))].map(stripMarks).filter(text => text.trim())
   const skills = Object.values(resume.skills ?? {}).flat().map(stripMarks).filter(Boolean)
-  const experienceText = experience.map(item => [item?.role, item?.company, ...list(item?.bullets)].join(' ')).join('\n')
-  const projectText = projects.map(item => [item?.name, item?.description, ...list(item?.techStack), ...list(item?.bullets)].join(' ')).join('\n')
+  // Each bullet, technology and skill is on its own line, so a verb that opens one ("React quickly") and a one-word
+  // technology ("Express") each read as what they are.
+  const experienceText = experience.map(item => [[item?.role, item?.company].join(' '), ...list(item?.bullets)].join('\n')).join('\n')
+  const projectText = projects.map(item => [[item?.name, item?.description].join(' '), ...list(item?.techStack), ...list(item?.bullets)].join('\n')).join('\n')
   const educationText = list(resume.education).map(item => [item?.degree, item?.institution, ...list(item?.details)].join(' ')).join('\n')
   // Languages and the person's own sections count too: "English" listed only under Languages is still English.
   const customText = list(resume.customSections).map(section => [section?.title, section?.content].join(' ')).join('\n')
-  const all = stripMarks([resume.headline, resume.summary, skills.join(', '), experienceText, projectText, educationText, list(resume.certifications).join(' '), list(resume.achievements).join(' '), list(resume.languages).join(', '), customText].join('\n'))
+  const all = stripMarks([resume.headline, resume.summary, skills.join('\n'), experienceText, projectText, educationText, list(resume.certifications).join(' '), list(resume.achievements).join(' '), list(resume.languages).join(', '), customText].join('\n'))
   return { all, bullets, skills, experienceText: stripMarks(experienceText), projectText: stripMarks(projectText), educationText: stripMarks(educationText), summary: stripMarks(resume.summary) }
 }
 
@@ -42,6 +44,8 @@ export function textHasTerm(text, term) {
   }
   const clean = String(term ?? '').trim()
   if (!clean) return false
+  // The bare word would match "react quickly" or "express concerns": only the reading above counts for these.
+  if (/^(?:react|excel|express|next)$/i.test(clean)) return false
   return new RegExp(`(^|[^a-z0-9+#])${escapeRegExp(clean.toLowerCase())}($|[^a-z0-9+#])`).test(String(text ?? '').toLowerCase())
 }
 
