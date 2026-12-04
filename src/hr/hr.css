@@ -243,15 +243,20 @@
 .hr-drop-copy span { color: var(--hr-muted); font-size: 13px; }
 
 .hr-queue ul { list-style: none; margin: 0; padding: 6px 0; max-height: 240px; overflow: auto; }
-.hr-queue-item { display: grid; grid-template-columns: 12px minmax(0, 1fr) auto; gap: 10px; align-items: center; padding: 7px 18px; font-size: 13px; }
+.hr-queue-item { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 12px; align-items: center; min-height: 40px; padding: 5px 18px; font-size: 13px; }
+.hr-queue-result { display: flex; align-items: center; gap: 10px; }
+.hr-queue-ring { box-sizing: border-box; width: 40px; height: 40px; border: 4px solid rgba(127,127,127,.22); border-radius: 50%; }
+.hr-queue-ring.is-turning { border-top-color: var(--hr-accent); animation: hr-turn .9s linear infinite; }
+@keyframes hr-turn { to { transform: rotate(360deg); } }
+@media (prefers-reduced-motion: reduce) { .hr-queue-ring.is-turning { animation: none; } }
+.hr-queue .score-ring { position: relative; display: grid; place-items: center; }
+.hr-queue .score-ring svg { position: absolute; inset: 0; width: 100%; height: 100%; }
+.hr-queue .score-ring-track { fill: none; stroke: rgba(127,127,127,.22); }
+.hr-queue .score-ring-value { fill: none; stroke-linecap: round; }
+.hr-queue .score-ring-label { position: relative; display: grid; line-height: 1; }
+.hr-queue .score-ring-label b { font-weight: 700; }
 .hr-queue-name { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .hr-queue-status { font-size: 12px; color: var(--hr-muted); text-align: right; max-width: 380px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.hr-queue-dot { width: 8px; height: 8px; border-radius: 50%; background: var(--hr-line-2); }
-.hr-queue-item.is-reading .hr-queue-dot, .hr-queue-item.is-scoring .hr-queue-dot { background: var(--hr-accent); animation: hr-pulse 1s ease-in-out infinite; }
-.hr-queue-item.is-waiting .hr-queue-dot { background: var(--hr-fair); animation: hr-pulse 1.4s ease-in-out infinite; }
-.hr-queue-item.is-done .hr-queue-dot { background: var(--hr-strong); }
-.hr-queue-item.is-done .hr-queue-status { color: var(--hr-strong); }
-.hr-queue-item.is-failed .hr-queue-dot { background: var(--hr-weak); }
 .hr-queue-item.is-failed .hr-queue-status { color: var(--hr-weak); }
 @keyframes hr-pulse { 50% { opacity: .3; } }
 

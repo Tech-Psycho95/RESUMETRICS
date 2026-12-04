@@ -31,6 +31,10 @@ export default function StructurePanel({ structure, addable = [], notice, onActi
 
     {structure && <>
       <p className="fp-crumb" title={structure.crumb}>{structure.crumb}</p>
+      {structure.rename && <form className="fp-link-form" key={structure.rename.section} onSubmit={event => { event.preventDefault(); run({ type: 'rename_section', section: structure.rename.section, title: event.currentTarget.elements.title.value }) }}>
+        <input className="fp-input" name="title" type="text" maxLength={40} defaultValue={structure.rename.value} placeholder={structure.rename.placeholder} aria-label="Section heading" />
+        <button type="submit" className="btn btn-secondary btn-sm">Rename</button>
+      </form>}
       {(additions.length > 0 || structure.linkTarget) && <div className="fp-add">
         {structure.additionsLabel && <h3>{structure.additionsLabel}</h3>}
         <div className="fp-chip-row">

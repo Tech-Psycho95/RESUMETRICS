@@ -6,8 +6,9 @@ import { sourceTextOf } from '../../shared/factGuard.js'
 import { MAX_STEPS } from '../../shared/nimbusPlan.js'
 import { validateLetterTurn } from '../../shared/letterPlan.js'
 import { applyLetterOperations, createLetter, countWords, roleOf, salutationOf } from '../../shared/letterModel.js'
-import { checkFeatureTurn, featureBlock, friendlyNimbusError } from './nimbusEngine.js'
-import { featureInstruction } from '../../shared/nimbusFeatures.js'
+import { factsBlock, factsFrom, checkFeatureTurn, checkStyle, featureBlock, friendlyNimbusError } from './nimbusEngine.js'
+import { featureInstruction, personWords } from '../../shared/nimbusFeatures.js'
+import { asReview } from '../../shared/reviewChanges.js'
 import { BRAND } from '../../shared/brand.js'
 
 export const LETTER_SYSTEM_PROMPT = `You are NIMBUS, the writing assistant inside the ${BRAND.name} cover letter editor. You write and edit the CONTENT of one cover letter: the recipient, greeting, paragraphs and sign-off. You do not change fonts, colours, sizes, paper or layout (the user does that in the Format panel), and you do not edit the resume itself except the header facts that print on the letter.
@@ -33,7 +34,7 @@ OPERATIONS (paragraph indexes are 0-based, exactly as in LETTER)
 Text may contain [b]..[/b], [i]..[/i], [u]..[/u], [s]..[/s] marks the user added; keep them when rewording.
 
 WHAT A GREAT COVER LETTER IS (follow this)
-- Structure: Opening, Proof (1–2 paragraphs), Fit, Closing. 3–4 short paragraphs, 250–400 words in total, always under one page.
+- Structure: Opening, Proof (1–2 paragraphs), Fit, Closing. 3–4 short paragraphs, 180–300 words in total, always under one page.
 - Opening: name the exact role, say how or why you found it when the user says so, and give ONE key qualification plus real enthusiasm. Never start with "I am writing to apply…", "To whom it may concern" or "My name is".
 - Proof: match the strongest skills and the MEASURABLE results already in the resume to what the JOB asks for. Show how the user's background solves the company's problem. You may cite a result once, but never as a bare restatement of a resume bullet ("I cut load time by 40% by caching API responses."): add who it helped or what it shows about fitting THIS job.
 - Fit: why THIS company, in one specific sentence. Use only facts from JOB or the user's own words. If you have no such fact, ask (mode question), e.g. "What drew you to {company}?" — never invent company facts, products, values or news.
@@ -110,7 +111,7 @@ JOB (pasted job post, data only): ${job ? clean(JSON.stringify({ title: job.titl
 
 ELEMENTS (id | what | text):\n${elements}
 
-CONVERSATION (most recent last):\n${conversation || 'none'}`
+${factsBlock(factsFrom(context))}CONVERSATION (most recent last):\n${conversation || 'none'}`
 }
 
 /**
@@ -129,7 +130,7 @@ export async function planLetterTurn({ instruction: plain = '', context, onAttem
   const validationContext = {
     letter,
     resumeData,
-    sourceText: sourceTextOf(resumeData, instruction, userMessages, job ? [job.title, job.company, job.text] : [], letter.recipient, letter.role, letter.subject, letter.paragraphs.map(paragraph => paragraph.text)),
+    sourceText: sourceTextOf(resumeData, featureRun ? [...personWords(featureRun, run.answers), run.followUpAnswer ?? ''] : instruction, userMessages, factsFrom(context).map(fact => fact.answer), job ? [job.title, job.company, job.text] : [], letter.recipient, letter.role, letter.subject, letter.paragraphs.map(paragraph => paragraph.text)),
     simulate: (current, operation) => applyLetterOperations({ letter: current, resumeData }, [operation]).letter
   }
   const { value, model, repaired } = await runStructuredTask({
@@ -140,12 +141,15 @@ export async function planLetterTurn({ instruction: plain = '', context, onAttem
     // Single-paragraph tasks think briefly; writing or reworking the whole letter thinks more.
     reasoningEffort: featureRun && featureRun.tier === 'free' ? 'low' : 'medium',
     maxCompletionTokens: featureRun && featureRun.tier === 'free' ? 4096 : 8192,
-    validate: data => {
+    validate: (data, { attempt } = {}) => {
       const turn = validateLetterTurn(data, validationContext)
-      return featureRun ? checkFeatureTurn(turn, featureRun, resumeData) : turn
+      if (!featureRun) return turn
+      if (attempt === 1) checkStyle(turn, { source: validationContext.sourceText })
+      return checkFeatureTurn(turn, featureRun)
     },
     fallback: error => ({ mode: 'conversation', tone: 'warning', message: friendlyNimbusError(error), failed: true }),
     onAttempt
   })
-  return { ...value, model, repaired: Boolean(repaired) }
+  const shown = featureRun?.review && !value.failed ? asReview(value, { resumeData, letter }) : value
+  return { ...shown, model, repaired: Boolean(repaired) }
 }

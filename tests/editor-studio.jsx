@@ -11,6 +11,8 @@ import '../src/ai-assistant.css'
 import '../src/editor-studio.css'
 import '../src/print.css'
 import EditorShell from '../src/components/editor/EditorShell.jsx'
+import SpellingLayer from '../src/spelling/SpellingLayer.jsx'
+import { resumeChecks } from '../shared/resumeChecks.js'
 import FormatPanel from '../src/components/editor/FormatPanel.jsx'
 import AiRail, { RailDocks } from '../src/components/editor/AiRail.jsx'
 import '../src/job-tailoring.css'
@@ -25,7 +27,7 @@ import '../src/ai-assistant.css'
 import NimbusChat from '../src/components/nimbus/NimbusChat.jsx'
 import useNimbusTurns from '../src/nimbus/useNimbusTurns.js'
 import { runLocalFeature } from '../src/nimbus/localFeatures.js'
-import { RESUME_CATEGORIES, RESUME_FEATURES } from '../shared/nimbusFeatures.js'
+import { RESUME_FEATURES } from '../shared/nimbusFeatures.js'
 import { applyNimbusOperations } from '../src/nimbus/applyNimbusOperations.js'
 import { findFont } from '../src/editor/fontRegistry.js'
 import '../src/nimbus-chat.css'
@@ -51,7 +53,7 @@ const setPath = (source, path, value) => {
 
 function EditorCheck() {
   const Template = template.component
-  const [resumeData, setResumeData] = useState(() => ensureResumeElementIds(templatePreviewResumeData))
+  const [resumeData, setResumeData] = useState(() => ensureResumeElementIds(new URLSearchParams(window.location.search).get('typos') ? { ...templatePreviewResumeData, summary: 'Enginer who recieved the team award for maintaning the the payment service.' } : templatePreviewResumeData))
   const [presentation, setPresentation] = useState({ template: template.id })
   const [selection, setSelection] = useState(null)
   const [fontFamily, setFontFamily] = useState(null)
@@ -90,7 +92,7 @@ function EditorCheck() {
       conversation: []
     }),
     fitToOnePage: async () => ({ ok: true, changed: false, note: 'Fixture: fitting is tested in the app.' }),
-    runLocal: (feature, answers) => runLocalFeature(feature.id, answers, { resumeData: latestRef.current.resumeData, sections: latestRef.current.presentation.sections ?? {}, selection, style: { baseSize: latestRef.current.baseSize } }),
+    runLocal: feature => runLocalFeature(feature.id),
     // The fixture has no signed-in account, so AI features stop at "save first".
     resumeId: async () => { throw new Error('Fixture: AI features need the signed-in app.') }
   }
@@ -163,8 +165,8 @@ function EditorCheck() {
     <EditorShell
       left={<AiRail
         nimbus={<NimbusChat turns={turns} busy={nimbus.busy} phase={nimbus.phase} task={nimbus.task} available actions={nimbus}
-          features={RESUME_FEATURES} categories={RESUME_CATEGORIES} featureContext={{ resumeData, selection, sections: presentation.sections ?? {} }}
-          suggested={['spacing', 'dates', 'punctuation', 'tense', 'skills-dedupe', 'spelling']} />}
+          features={RESUME_FEATURES} featureContext={{ resumeData, selection, sections: presentation.sections ?? {} }}
+          checks={resumeChecks(resumeData, { sections: presentation.sections })} />}
         docks={<RailDocks letter={{ included: false, started: false, onOpen: () => {} }} evidence={{ onOpen: () => {}, canOpen: true, connected: false }} />}
       />}
       centre={canvas(false)}
@@ -178,6 +180,7 @@ function EditorCheck() {
         accentColor={presentation.accentColor} templateAccent={template.defaultTheme.accentColor} onAccentColor={color => setPresentation(current => ({ ...current, accentColor: color }))}
         photo={presentation.photo} supportsPhoto={false} onResetAll={() => { apply([{ type: 'clear_style', target: '*' }]); setFontFamily(null); setBaseSize(null); setTextColor(null) }} />}
     />
+    <SpellingLayer root=".studio-canvas" resumeData={resumeData} onFix={({ path, value }) => setResumeData(current => setPath(current, path, value))} />
   </div></main>
     {/* ?print=1 mounts the same A4 print copy MainPage renders for "Export → PDF". */}
     {new URLSearchParams(window.location.search).get('print') && createPortal(<div className="print-root"><Template resumeData={resumeData} presentation={resolved} editorStyle={editorStyle} useGlobalTextColor={Boolean(textColor)} readOnly pageWidthOverride={794} /></div>, document.body)}

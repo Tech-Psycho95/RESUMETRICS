@@ -3,9 +3,11 @@
 //
 // The match follows the usual ATS model: a weighted score (keywords 40–50%, experience 20–25%, skills 15–20%,
 // education 5–15%, section completeness 5–10%), a pass threshold (commonly 60–70%), and optional knockouts that
-// screen a resume out whatever its score. Readability comes first and is a separate check: shared/atsStandard.js.
+// screen a resume out whatever its score. How strong the resume is and whether software can read it are shown beside
+// the match (shared/strengthScore.js, shared/readability.js); neither screens anyone out.
 import { scoreResumeAgainstJd, textHasTerm, resumeTextParts } from './jdScoring.js'
-import { atsSummary, evaluateAts, sectionCompleteness } from './atsStandard.js'
+import { hasMeasure, scoreStrength } from './strengthScore.js'
+import { checkReadability, summarizeReadability } from './readability.js'
 
 // Key order is the order categories are shown in.
 export const HR_WEIGHTS = Object.freeze({ keywords: 40, experience: 25, skills: 20, education: 10, completeness: 5 })
@@ -186,12 +188,13 @@ export function whyLine(result) {
  * → { score, band, weights, categories: { skills, experience, education?, keywords }, mustHave, niceToHave, years, minYears, why }
  *   mustHave/niceToHave items carry { term, found, evidence: { where, text } | null }.
  */
-export function scoreCandidate(resume = {}, opening = {}, { now = new Date() } = {}) {
+export function scoreCandidate(resume = {}, opening = {}, { now = new Date(), strength = scoreStrength(resume, { now }) } = {}) {
   const jd = openingToJd(opening)
   const base = scoreResumeAgainstJd(resume, jd, { now })
   const weights = weightsFor(opening)
-  const completeness = sectionCompleteness(resume)
-  base.categories.completeness = { score: completeness, matched: [], missing: [], notes: [`Sections and entries are ${completeness}% complete: contact details, summary, core sections, and full job and education entries.`] }
+  const details = strength.parts.find(part => part.id === 'completeness')
+  const completeness = Math.round(details.points / details.max * 100)
+  base.categories.completeness = { score: completeness, matched: [], missing: details.lost.map(item => item.why), notes: [`Details are ${completeness}% complete: name, email and phone, full job dates, education, skills, and one order.`] }
   // The exact weighted score is kept for tie-breaks; the total shown has one decimal, so near-ties stay apart.
   const exact = Math.max(0, Math.min(100, Object.entries(weights).reduce((sum, [key, weight]) => sum + (base.categories[key]?.score ?? 0) * weight, 0) / 100))
   const score = Math.round(exact * 10) / 10
@@ -214,7 +217,7 @@ export function scoreCandidate(resume = {}, opening = {}, { now = new Date() } =
     keywords: base.keywords,
     // Finer detail for tie-breaks: how often the job's terms appear, and how many bullets show a number.
     depth: [...jd.mustHave, ...jd.niceToHave, ...jd.keywords].reduce((sum, term) => sum + countTerm(text, term), 0),
-    quantified: [...(resume.experience ?? []), ...(resume.projects ?? [])].flatMap(item => item?.bullets ?? []).filter(bullet => /d/.test(String(bullet))).length,
+    quantified: [...(resume.experience ?? []), ...(resume.projects ?? [])].flatMap(item => item?.bullets ?? []).filter(hasMeasure).length,
     years: base.years,
     minYears: jd.yearsExperience
   }
@@ -236,26 +239,26 @@ export function screen(result, opening = {}) {
   return { threshold, passed, knockouts, qualifies: passed && knockouts.length === 0 }
 }
 
-/**
- * Where a resume belongs in an opening: 'ats' (failed the readability check, so not evaluated against the job),
- * 'below' (scored, but under the threshold or knocked out) or 'ranked' (the main ranking).
- */
-export function groupOf(ats, screening) {
-  if (ats && !ats.qualified) return 'ats'
-  return screening.qualifies ? 'ranked' : 'below'
-}
+/** 'ranked' (the main ranking) or 'below' (under the threshold or knocked out). */
+export const groupOf = screening => (screening.qualifies ? 'ranked' : 'below')
 
-/** The candidate's stored ATS result, or one worked out from the resume alone for uploads made before it was kept. */
-export function candidateAts(candidate = {}) {
-  if (candidate.ats && typeof candidate.ats.score === 'number') return { ...candidate.ats, fileChecked: true }
-  return { ...atsSummary(evaluateAts(candidate.resumeData ?? {})), fileChecked: false }
+/**
+ * The resume as a document: its strength out of 100 and whether software can read it. The file is only measured at
+ * upload (candidate.fileCheck); without that its checks are unchecked, never passed.
+ */
+export function candidateChecks(candidate = {}, { now = new Date() } = {}) {
+  const resume = candidate.resumeData ?? {}
+  const file = candidate.fileCheck ?? null
+  const strength = scoreStrength(resume, { pages: file?.pages ?? null, hiddenText: Boolean(file?.hidden), now })
+  const readability = file ? { verdict: file.verdict, failed: file.failed ?? [], unchecked: file.unchecked ?? [] } : summarizeReadability(checkReadability({ resume }))
+  return { strength, readability: { ...readability, fileChecked: Boolean(file) }, hidden: Boolean(file?.hidden) }
 }
 
 /** The compact row the ranked table, chart and filters use. `serial` is the upload order (1 = first uploaded). */
 export function candidateSummary(candidate, opening, options) {
-  const result = scoreCandidate(candidate.resumeData, opening, options)
+  const checks = candidateChecks(candidate, options)
+  const result = scoreCandidate(candidate.resumeData, opening, { ...options, strength: checks.strength })
   const resume = candidate.resumeData ?? {}
-  const ats = candidateAts(candidate)
   return {
     id: candidate.id,
     serial: candidate.serial ?? null,
@@ -280,11 +283,14 @@ export function candidateSummary(candidate, opening, options) {
     depth: result.depth,
     quantified: result.quantified,
     missingMustHave: result.mustHave.items.filter(item => !item.found).map(item => item.term),
-    ats,
+    strength: checks.strength.score,
+    strengthBand: checks.strength.band.id,
+    readability: checks.readability,
+    hidden: checks.hidden,
     threshold: result.screening.threshold,
     passedThreshold: result.screening.passed,
     knockouts: result.screening.knockouts,
-    group: groupOf(ats, result.screening),
+    group: groupOf(result.screening),
     // Every skill on the resume, for search by skill.
     skills: [...new Set(Object.values(resume.skills ?? {}).flat().map(strip).filter(Boolean))].slice(0, 60),
     years: result.years
@@ -322,7 +328,7 @@ function tieBreaks(weights) {
     ...categoryKeys.map(key => ({ id: key, reason: `a higher ${HR_CATEGORY_LABELS[key]} score`, value: row => row.categories?.[key] ?? 0 })),
     { id: 'niceToHave', reason: 'more nice-to-have skills', value: row => row.niceMet ?? 0 },
     { id: 'years', reason: 'more years of experience', value: row => row.years ?? 0 },
-    { id: 'ats', reason: 'a higher ATS score', value: row => row.ats?.score ?? 0 },
+    { id: 'strength', reason: 'a stronger resume', value: row => row.strength ?? 0 },
     { id: 'depth', reason: 'more mentions of the job’s terms', value: row => row.depth ?? 0 },
     { id: 'quantified', reason: 'more results shown with numbers', value: row => row.quantified ?? 0 },
     { id: 'serial', reason: 'being uploaded first', value: row => -(row.serial ?? Number.MAX_SAFE_INTEGER) }

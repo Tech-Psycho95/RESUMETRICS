@@ -98,6 +98,30 @@ export function toggleMarkInRange(value, start, end, mark) {
   return serialiseRuns(next.map(entry => ({ text: entry.char, marks: entry.marks })))
 }
 
+/** Replace plain-text offsets [start, end) with new text, which takes the formatting of what it replaces. */
+export function replacePlainRange(value, start, end, replacement) {
+  const runs = parseMarks(value)
+  const plain = runs.map(run => run.text).join('')
+  const from = Math.max(0, Math.min(start, plain.length))
+  const to = Math.max(from, Math.min(end, plain.length))
+  let offset = 0
+  let inserted = false
+  const next = []
+  for (const run of runs) {
+    const runStart = offset
+    const runEnd = offset + run.text.length
+    offset = runEnd
+    if (runStart < from) next.push({ text: run.text.slice(0, from - runStart), marks: run.marks })
+    if (!inserted && from >= runStart && from <= runEnd && (from < runEnd || runEnd === plain.length)) {
+      next.push({ text: replacement, marks: run.marks })
+      inserted = true
+    }
+    if (runEnd > to) next.push({ text: run.text.slice(Math.max(0, to - runStart)), marks: run.marks })
+  }
+  if (!inserted) next.push({ text: replacement, marks: [] })
+  return serialiseRuns(next)
+}
+
 /** Whether every character in [start, end) carries the mark (for button state). */
 export function rangeHasMark(value, start, end, mark) {
   let offset = 0

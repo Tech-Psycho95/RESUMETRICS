@@ -13,13 +13,20 @@ const DUTY_LINE = /\b(responsibilit|you will|you'll|duties|what you('ll| will) d
 const MAX_MUST = 8
 // Soft skills that count as must-haves when the requirements ask for them; the rest stay soft skills.
 const MUST_SOFT = new Set(['communication', 'written communication', 'verbal communication', 'customer service'])
+// Words that never start or end a keyword: direction words, adverbs and the padding of job posts.
+for (const word of 'behind beyond around toward towards onto among along inside outside besides near closely clearly quickly hot next habit comfortable familiarity familiar strong clear hire hiring hires'.split(' ')) STOP.add(word)
+// Words too broad to be a keyword on their own ("patient care" says something, "patient" does not).
+const BROAD = new Set('shift shifts family families service services customer customers patient patients kitchen hospital restaurant ward floor office store client clients staff data features tests test paths charts weekends holidays station merchants users products'.split(' '))
 // Phrases ending in a job title ("executive assistant") describe a role, not a skill to look for.
 const TITLE_END = /\b(assistant|manager|executive|secretary|officer|engineer|developer|analyst|intern|director|head|coordinator|associate|representative|specialist|consultant|administrator|receptionist|clerk|lead|supervisor|technician|designer|accountant|nurse|teacher|chef|driver|guard|agent|operator)s?$/i
 const EDUCATION_LINE = /\b(bachelor|master|degree|graduat|diploma|b\.?\s?(?:com|tech|sc|a|e)\b|m\.?\s?(?:com|tech|sc|a|ba)\b|mba|bba|bca|ph\.?\s?d|12th|10th|hsc|ssc|higher secondary)/i
 
 // Words that make a phrase a sentence fragment rather than a skill ("reporting and access", "build microservices").
 const JOINERS = new Set(['and', 'or', 'with', 'the', 'a', 'an', 'to', 'for', 'in', 'on', 'at', 'by', 'from', 'our', 'your', 'their', 'as', 'is', 'are', 'be', 'will'])
-const VERBS = new Set(['build', 'own', 'manage', 'monitor', 'respond', 'complete', 'create', 'develop', 'lead', 'maintain', 'support', 'work', 'help', 'provide', 'ensure', 'deliver', 'design', 'write', 'handle', 'perform', 'conduct', 'assist', 'prepare', 'review', 'patrol', 'join', 'keep', 'take', 'make', 'use', 'run', 'drive', 'report', 'track', 'plan', 'coordinate', 'communicate', 'collaborate', 'partner', 'oversee', 'implement', 'improve', 'operate', 'serve', 'greet', 'answer', 'process', 'record', 'follow', 'check'])
+const VERBS = new Set(['build', 'own', 'manage', 'monitor', 'respond', 'complete', 'create', 'develop', 'lead', 'maintain', 'support', 'work', 'help', 'provide', 'ensure', 'deliver', 'design', 'write', 'handle', 'perform', 'conduct', 'assist', 'prepare', 'review', 'patrol', 'join', 'keep', 'take', 'make', 'use', 'run', 'drive', 'report', 'track', 'plan', 'coordinate', 'communicate', 'collaborate', 'partner', 'oversee', 'implement', 'improve', 'operate', 'serve', 'greet', 'answer', 'process', 'record', 'follow', 'check',
+  'ship', 'model', 'cache', 'containerise', 'containerize', 'deploy', 'update', 'explain', 'meet', 'generate', 'sell', 'close', 'clean', 'hand', 'show', 'learn', 'solve', 'define', 'test', 'launch', 'resolve', 'collect', 'verify', 'arrange', 'organise', 'organize', 'schedule', 'attend', 'achieve', 'grow', 'teach', 'cook', 'stock', 'load', 'drive', 'escort', 'inspect'])
+// "building web applications" is the verb "build" again.
+const isVerb = word => VERBS.has(word) || (word.endsWith('ing') && [word.slice(0, -3), `${word.slice(0, -3)}e`, word.slice(0, -4)].some(stem => VERBS.has(stem)))
 const HEADING = /^(requirements?|qualifications?|what you('ll| will) (do|need|bring)|what we('re| are) looking for|responsibilities|key responsibilities|duties|about you|skills|you have|nice to have|preferred|bonus|desirable|education(al qualifications?)?|about (the role|us|the company)|what we offer|benefits|perks)\b.*:?$|:$/i
 const clean = value => String(value ?? '').replace(/\s+/g, ' ').trim()
 const words = line => (line.toLowerCase().match(/[a-z][a-z0-9+#./-]*[a-z0-9+#]|[a-z]/g) ?? []).map(word => word.replace(/[./-]+$/, ''))
@@ -37,8 +44,8 @@ function titleAndCompany(lines) {
   const first = clean(named || head.find(line => line.length <= 90 && !/[.!?]$/.test(line)) || head[0] || 'Role')
   const split = first.match(/^(.+?)\s+(?:at|@|[-–—|,])\s+(.+)$/i)
   const title = clean(split ? split[1] : first).slice(0, 80)
-  const company = clean(companyLine || (split ? split[2] : '')).slice(0, 80)
-  return { title, company }
+  const company = clean(companyLine || (split ? split[2] : '')).split(/\s*[(|]|\s[-–—]\s|,\s*(?!(?:inc|ltd|llc|llp|pvt|limited)\b)/i)[0].trim().slice(0, 80)
+  return { title, company, heading: first }
 }
 
 /** Minimum years of experience the post asks for ("2+ years", "3-5 years of experience"), or null. */
@@ -72,8 +79,8 @@ function phrasesInChunk(chunk) {
     for (let index = 0; index + size <= tokens.length; index += 1) {
       const slice = tokens.slice(index, index + size)
       if (STOP.has(slice[0]) || STOP.has(slice.at(-1)) || slice.some(word => word.length < 2 || /^\d+$/.test(word))) continue
-      if (slice.slice(1, -1).some(word => JOINERS.has(word)) || (size > 1 && VERBS.has(slice[0]))) continue
-      if (size === 1 && slice[0].length < 4) continue
+      if (slice.slice(1, -1).some(word => JOINERS.has(word)) || (size > 1 && isVerb(slice[0]))) continue
+      if (size === 1 && (slice[0].length < 4 || BROAD.has(slice[0]) || isVerb(slice[0]))) continue
       out.push(slice.join(' '))
     }
   }
@@ -88,7 +95,7 @@ function phrasesInChunk(chunk) {
 export function extractJd(jobText = '') {
   const text = String(jobText ?? '')
   const lines = linesOf(text)
-  const { title, company } = titleAndCompany(lines)
+  const { title, company, heading: headingLine } = titleAndCompany(lines)
   const lower = text.toLowerCase()
   const titleWords = new Set(words(title))
 
@@ -143,7 +150,7 @@ export function extractJd(jobText = '') {
   const inNice = new Set()
   lines.forEach((line, index) => {
     const { kind, heading } = kinds[index]
-    if (heading) return
+    if (heading || kind === 'info' || kind === 'edu') return
     const boost = kind === 'req' || kind === 'duty' || kind === 'nice' ? 1 : 0
     new Set(phrasesIn(line.replace(/^[^:]{0,40}:\s*/, ''))).forEach(phrase => {
       scores.set(phrase, (scores.get(phrase) ?? 0) + 1 + boost)
@@ -153,8 +160,15 @@ export function extractJd(jobText = '') {
     })
   })
   const covered = new Set([...found.map(item => item.skill), ...softSkills].map(item => item.toLowerCase()))
+  const stemOf = phrase => phrase.split(' ').map(word => word.replace(/(ing|s)$/, '')).join(' ')
+  const coveredStems = new Set([...covered].map(stemOf))
+  const nameWords = words(company).filter(word => !['the', 'pvt', 'ltd', 'inc', 'llp', 'limited'].includes(word))
+  const brand = nameWords.join(' ')
+  const placeWords = new Set(words(headingLine).filter(word => !titleWords.has(word) && !nameWords.includes(word)))
+  const isEmployer = phrase => Boolean(brand) && (phrase === nameWords[0] || phrase.includes(brand) || (phrase.includes(' ') && brand.includes(phrase)))
+  const isNoise = phrase => isEmployer(phrase) || phrase.split(' ').every(word => placeWords.has(word)) || coveredStems.has(stemOf(phrase)) || EDUCATION_LINE.test(phrase)
   const candidates = [...scores.entries()]
-    .filter(([phrase, score]) => score >= 2 && (phrase.includes(' ') || lineCounts.get(phrase) >= 2) && !VERBS.has(phrase) && !covered.has(phrase) && !phrase.split(' ').every(word => titleWords.has(word)) && ![...covered].some(item => item.includes(phrase) || countTerm(phrase, item) > 0) && !generalSkillsIn(phrase).length)
+    .filter(([phrase, score]) => score >= 2 && (phrase.includes(' ') || lineCounts.get(phrase) >= 2) && !VERBS.has(phrase) && !covered.has(phrase) && !isNoise(phrase) && !phrase.split(' ').every(word => titleWords.has(word)) && ![...covered].some(item => item.includes(phrase) || countTerm(phrase, item) > 0) && !generalSkillsIn(phrase).length)
     .sort((a, b) => b[1] - a[1] || b[0].split(' ').length - a[0].split(' ').length)
   // Prefer the longer phrase when a shorter one is inside it with a similar score.
   const keywords = []

@@ -1,6 +1,7 @@
 import { useEffect, useId, useRef, useState } from 'react'
 import { NOTIF_BLUE } from '../vendor/bloub/bot/decor.ts'
 import { BotEngine } from '../vendor/bloub/bot/engine.ts'
+import { EXPRESSION_BY_ID } from '../vendor/bloub/bot/expressions.ts'
 import { clamp } from '../vendor/bloub/bot/math.ts'
 import { DEMI_VIEWBOX, RAYON } from '../vendor/bloub/bot/repere.ts'
 import { mixHex, SHAPE_BY_ID } from '../vendor/bloub/bot/skins.ts'
@@ -14,6 +15,16 @@ const BLOUB_STATE_MAP = Object.freeze({
   processing: 'orbit',
   success: 'wink',
   exclaim: 'exclaim'
+})
+
+// Faces for the mock interview, from the engine's own expressions (they show while NIMBUS is at rest).
+export const NIMBUS_EXPRESSIONS = Object.freeze({
+  smiling: 'heureux',
+  happy: 'excite',
+  sad: 'triste',
+  confused: 'confus',
+  asking: 'curieux',
+  listening: 'attentif'
 })
 
 // NIMBUS's colours, shared with the landing page's sky (src/components/landing/NimbusSection.jsx): a violet body lit
@@ -32,8 +43,9 @@ function BloubDot({ dot }) {
   return <circle cx={dot.x} cy={dot.y} r={dot.r} fill={fill} opacity={dot.opacity} />
 }
 
-export default function BloubAIIcon({ state = 'idle', followRegionRef }) {
-  const mappedState = BLOUB_STATE_MAP[state] ?? BLOUB_STATE_MAP.idle
+export default function BloubAIIcon({ state = 'idle', expression = null, followRegionRef }) {
+  const face = EXPRESSION_BY_ID.get(NIMBUS_EXPRESSIONS[expression]) ?? null
+  const mappedState = face ? 'idle' : BLOUB_STATE_MAP[state] ?? BLOUB_STATE_MAP.idle
   const engineRef = useRef(null)
   if (!engineRef.current) engineRef.current = new BotEngine(RAYON, mappedState, CLOUD_SHAPE)
 
@@ -55,6 +67,17 @@ export default function BloubAIIcon({ state = 'idle', followRegionRef }) {
       aimingRef.current = false
     }
   }, [mappedState])
+
+  // The face changes by gliding from the one before.
+  const faceRef = useRef(face)
+  useEffect(() => {
+    faceRef.current = face
+    engineRef.current.setExpression(face, clockRef.current)
+    if (face && aimingRef.current) {
+      engineRef.current.setLook(null, clockRef.current)
+      aimingRef.current = false
+    }
+  }, [face])
 
   useEffect(() => {
     const region = followRegionRef?.current
@@ -95,7 +118,7 @@ export default function BloubAIIcon({ state = 'idle', followRegionRef }) {
       const engine = engineRef.current
       const pointer = pointerRef.current
       const region = followRegionRef?.current
-      if (activeStateRef.current === 'idle' && pointer && region) {
+      if (activeStateRef.current === 'idle' && !faceRef.current && pointer && region) {
         const box = region.getBoundingClientRect()
         if (box.width > 0 && box.height > 0) {
           const nx = clamp((pointer.x - (box.left + box.width / 2)) / Math.max(1, box.width / 2), -1, 1)

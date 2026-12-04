@@ -63,3 +63,6 @@ dashboard-integration-snippet.txt
 # Local launch-video output
 brag-output/
 .env*
+
+# A person's own mock-interview questions (scripts/interview/sample.mjs --resume)
+interview-my-questions.md

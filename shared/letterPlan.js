@@ -29,8 +29,11 @@ const unfoldMarks = value => String(value).replace(/\[\/?[bius]\]/g, '')
 // Likewise words that are also ordinary English ("express my interest", "the next step", "excel at") are not skill claims in prose.
 export const SOFT_SKILLS = new Set(['teamwork', 'communication', 'leadership', 'problem solving', 'stakeholder management', 'next.js', 'express.js', 'cursor', 'excel', 'ruby', 'testing', 'go', 'agile', 'ui/ux', 'responsive design', 'cloud platforms', 'accessibility'])
 
+// Words of greetings and sign-offs that are not names.
+const GREETING_WORDS = new Set(['dear', 'hiring', 'manager', 'team', 'sir', 'madam', 'recruiter', 'recruitment', 'committee', 'yours', 'sincerely', 'faithfully', 'best', 'kind', 'warm', 'regards', 'thank', 'thanks', 'you'])
+
 function checkFacts(values, context, label) {
-  const invented = values.flatMap(value => findInventedFacts(value, context.sourceText)).filter(fact => !(fact.kind === 'skill' && SOFT_SKILLS.has(String(fact.value).toLowerCase())))
+  const invented = values.flatMap(value => findInventedFacts(value, context.sourceText, { allow: GREETING_WORDS })).filter(fact => !(fact.kind === 'skill' && SOFT_SKILLS.has(String(fact.value).toLowerCase())))
   if (invented.length) throw new NimbusPlanError(`${label} adds ${describeInventedFacts(invented)}, which is not in the resume, the job post or the request. Only reword known facts or ask the user.`)
 }
 

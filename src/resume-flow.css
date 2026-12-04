@@ -858,6 +858,8 @@
 [data-resolved-theme="dark"] .extraction-section h3 span { color: #c3b9ff; background: #2a2752; }
 [data-resolved-theme="dark"] .extraction-entries li { border-left-color: #3d3a70; }
 [data-resolved-theme="dark"] .extraction-warning { color: #ffd68a; background: #3a2e14; }
+.extraction-warning p { margin: 0; }
+.extraction-warning ul { margin: 6px 0 0; padding-left: 18px; }
 
 @media (max-width: 860px) {
   .extraction-sections { grid-template-columns: 1fr; }

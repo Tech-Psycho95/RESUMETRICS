@@ -1,5 +1,5 @@
 import { useState } from 'react'
-import AtsScorePanel from './AtsScorePanel.jsx'
+import ScorePanel from './ScorePanel.jsx'
 import {
   siBehance, siBitbucket, siCodechef, siCodeforces, siCoursera, siCredly, siDevdotto, siDribbble, siFacebook, siFigma,
   siGeeksforgeeks, siGithub, siGitlab, siGoogledocs, siGoogledrive, siGooglescholar, siHackerrank, siHashnode, siInstagram,
@@ -83,7 +83,7 @@ function SimpleList({ items }) {
   return <ul className="extraction-simple-list">{items.map((item, index) => <li key={index}>{item}</li>)}</ul>
 }
 
-export default function ResumeExtractionReview({ resumeData, uploadedFileName, parseMetadata, scan, onContinue, onStartOver }) {
+export default function ResumeExtractionReview({ resumeData, uploadedFileName, parseMetadata, report, onContinue, onStartOver }) {
   const [showAllSkills, setShowAllSkills] = useState(false)
   const contact = [['Email', resumeData.email], ['Phone', resumeData.phone], ['Location', resumeData.location]]
   const hasContact = contact.some(([, value]) => hasText(value))
@@ -107,6 +107,8 @@ export default function ResumeExtractionReview({ resumeData, uploadedFileName, p
     .filter(([, items]) => items.length)
   const parseWarnings = [...(parseMetadata?.warnings ?? []), ...(parseMetadata?.errors ?? [])].filter(Boolean)
   const needsParseReview = parseMetadata && (!parseMetadata.isCompleteParse || parseWarnings.length > 0)
+  const missed = parseMetadata?.check?.missed ?? []
+  const unverified = parseMetadata?.check?.unverified ?? []
 
   return <section className="extraction-review" aria-label="Extracted resume details">
     <header className="extraction-identity">
@@ -116,6 +118,11 @@ export default function ResumeExtractionReview({ resumeData, uploadedFileName, p
     </header>
 
     {needsParseReview && <p className="extraction-warning" role="status">Part of this file could not be read. {parseWarnings.join(' · ')} Check the details below before you continue.</p>}
+    {missed.length > 0 && <div className="extraction-warning" role="status">
+      <p>{parseMetadata.check.missedCount === 1 ? 'One line of your file is' : `${parseMetadata.check.missedCount} lines of your file are`} not in the details below. Add anything that matters in the editor.</p>
+      <ul>{missed.map(line => <li key={line}>{line}</li>)}</ul>
+    </div>}
+    {unverified.length > 0 && <p className="extraction-warning" role="status">Check these, which could not be matched to your file: {unverified.join(' · ')}</p>}
 
     <div className="extraction-sections">
       <ReviewSection label="Contact details" empty={!hasContact}>
@@ -139,7 +146,7 @@ export default function ResumeExtractionReview({ resumeData, uploadedFileName, p
       {customSections.map(([label, items]) => <ReviewSection key={label} label={label} count={items.length}><SimpleList items={items} /></ReviewSection>)}
     </div>
 
-    {scan && <AtsScorePanel scan={scan} title="Your resume's ATS score" />}
+    <ScorePanel report={report} title="How strong is your resume?" />
 
     <div className="state-actions"><button className="btn btn-secondary" onClick={onStartOver}>Start over</button><button className="btn btn-primary" onClick={onContinue}>Let’s fix your resume</button></div>
   </section>

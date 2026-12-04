@@ -4,6 +4,7 @@ import { authHeaders } from '../utils/authHeaders.js'
 import { optionToOperations } from './applyNimbusOperations.js'
 import { describeNimbusOperation } from './describeNimbusOperation.js'
 import { withStatus } from './nimbusItems.js'
+import { findFeature } from '../../shared/nimbusFeatures.js'
 
 // Waits for React to render and the template to re-paginate. Hidden tabs don't run animation frames,
 // so a timer resolves it anyway (a turn never stalls because the user switched tabs).
@@ -172,6 +173,7 @@ export default function useNimbusTurns({ turns, setTurns, adapter, available, en
     let chain = Promise.resolve()
     let anyChange = false
     let failed = false
+    let proposed = false
     const appliedOps = []
     try {
       await streamNdjson(endpoint, {
@@ -188,7 +190,7 @@ export default function useNimbusTurns({ turns, setTurns, adapter, available, en
             appliedOps.push(...event.operations)
           })
           else if (event.type === 'message') chain = chain.then(() => update(turnId, { text: event.text, tone: event.tone }))
-          else if (event.type === 'items') chain = chain.then(() => update(turnId, turn => ({ items: [...(turn.items ?? []).filter(entry => entry.id !== 'fit'), ...withStatus(event.items), ...(turn.items ?? []).filter(entry => entry.id === 'fit')] })))
+          else if (event.type === 'items') chain = chain.then(() => { proposed = true; return update(turnId, turn => ({ items: [...(turn.items ?? []).filter(entry => entry.id !== 'fit'), ...withStatus(event.items), ...(turn.items ?? []).filter(entry => entry.id === 'fit')] })) })
           else if (event.type === 'options') update(turnId, { options: { kind: event.kind, target: event.target, prompt: event.prompt, choices: event.choices } })
           else if (event.type === 'question') {
             update(turnId, { question: { text: event.text, quickReplies: event.quickReplies ?? [] }, intro: event.intro, answered: false })
@@ -220,10 +222,44 @@ export default function useNimbusTurns({ turns, setTurns, adapter, available, en
         if (anyChange && !failed) {
           await remember({ before, label: turnsRef.current.find(turn => turn.id === turnId)?.items?.find(entry => entry.id === item.itemId)?.title ?? label, turnId, itemId: item.itemId })
           updateItem(turnId, item.itemId, { status: 'applied', note: '' })
-        } else updateItem(turnId, item.itemId, { status: 'deferred', note: failed ? 'That didn’t work. Press again to retry.' : 'No change was needed.' })
+        } else if (proposed && !failed) updateItem(turnId, item.itemId, { status: 'applied', note: 'See the change below.' })
+        else updateItem(turnId, item.itemId, { status: 'deferred', note: failed ? 'That didn’t work. Press again to retry.' : 'No change was needed.' })
       }
       endBusy(failed ? 'error' : anyChange ? 'done' : 'idle')
     }
+  }
+
+  /** Apply a result worked out without AI ({ title, operations, message }) as one step of a task. */
+  const runInstant = async (turnId, label, result, next = null) => {
+    if (!result?.operations?.length) { update(turnId, { status: 'done', text: result?.message || 'Nothing needed changing.', tone: 'neutral' }); settlePhase('idle'); return }
+    const before = adapterRef.current.snapshot()
+    const pagesBefore = pageCount()
+    startBusy(result.title)
+    const step = { id: 's1', title: result.title, status: 'pending' }
+    update(turnId, { steps: [step] })
+    try {
+      const outcome = await applyStep(turnId, step, result.operations)
+      // When the page work isn't enough on its own, offer the tool that goes further.
+      update(turnId, { status: outcome.ok || next ? 'done' : 'error', text: outcome.ok ? (result.message || outcome.note) : outcome.note, tone: outcome.ok ? 'neutral' : 'warning', ...(!outcome.ok && next ? { next } : {}) })
+      if (outcome.changed) {
+        await remember({ before, label, turnId })
+        if (!result.operations.some(op => op.type === 'fit_one_page')) guardPages(turnId, pagesBefore, result.operations)
+      }
+      endBusy(outcome.changed ? 'done' : 'idle')
+    } catch (error) {
+      update(turnId, { status: 'error', text: error.message })
+      endBusy('error')
+    }
+  }
+
+  /** Press Fix on one check: no AI, with Undo, listed with the other tasks. */
+  const runCheck = async check => {
+    if (busyRef.current || !check?.operations?.length) return
+    const stamp = Date.now()
+    const turnId = `a${stamp}`
+    setPendingQuestion(null)
+    setTurns(current => [...current, { id: turnId, role: 'assistant', status: 'running', task: { featureId: check.id, label: check.title, engine: 'local', answers: [], startedAt: stamp }, steps: [], changes: [], fresh: true }].slice(-60))
+    await runInstant(turnId, check.title, { title: check.title, operations: check.operations, message: 'Fixed.' })
   }
 
   /**
@@ -244,27 +280,15 @@ export default function useNimbusTurns({ turns, setTurns, adapter, available, en
         adapterRef.current.onAction?.(result.action)
         return
       }
-      if (!result?.operations?.length) { update(turnId, { status: 'done', text: result?.message || 'Nothing needed changing.', tone: 'neutral' }); settlePhase('idle'); return }
-      const before = adapterRef.current.snapshot()
-      const pagesBefore = pageCount()
-      startBusy(result.title)
-      const step = { id: 's1', title: result.title, status: 'pending' }
-      update(turnId, { steps: [step] })
-      try {
-        const outcome = await applyStep(turnId, step, result.operations)
-        update(turnId, { status: outcome.ok ? 'done' : 'error', text: outcome.ok ? (result.message || outcome.note) : outcome.note, tone: outcome.ok ? 'neutral' : 'warning' })
-        if (outcome.changed) {
-          await remember({ before, label: feature.label, turnId })
-          if (!result.operations.some(op => op.type === 'fit_one_page')) guardPages(turnId, pagesBefore, result.operations)
-        }
-        endBusy(outcome.changed ? 'done' : 'idle')
-      } catch (error) {
-        update(turnId, { status: 'error', text: error.message })
-        endBusy('error')
-      }
+      await runInstant(turnId, feature.label, result, feature.then ?? null)
+      // What the person typed goes to NIMBUS once the mechanical part is done.
+      const typed = feature.withInput && answers.note ? findFeature('resume', feature.withInput) : null
+      if (typed) await runFeature(typed, { note: answers.note }, log)
       return
     }
 
+    // A short answer is a role worth remembering; a paragraph about what they want is not.
+    if (answers.role && answers.role.length <= 80) adapterRef.current.rememberRole?.(answers.role)
     let resumeId = null
     try { resumeId = await adapterRef.current.resumeId?.() ?? null } catch (error) {
       update(turnId, { status: 'error', text: error.message || 'Save your resume first, then NIMBUS can work on it.' })
@@ -336,6 +360,9 @@ export default function useNimbusTurns({ turns, setTurns, adapter, available, en
     }
   }
 
+  /** Leave one suggestion out. */
+  const dismissItem = (turn, item) => updateItem(turn.id, item.id, { status: 'dismissed' })
+
   const applyAll = async turn => {
     for (const item of turn.items ?? []) {
       if (item.status !== 'ready' || item.id === 'fit') continue
@@ -380,7 +407,7 @@ export default function useNimbusTurns({ turns, setTurns, adapter, available, en
 
   return {
     busy, phase, task, previewing, pendingQuestion, allowance, canUndo: undoCount > 0,
-    runFeature, stop, notice, reset, undoLast, closeTask, refreshAllowance, submitAnswer,
-    previewOption, applyOption, previewItem, applyItem, applyAll, askItem, cancelQuestion: () => setPendingQuestion(null)
+    runFeature, runCheck, stop, notice, reset, undoLast, closeTask, refreshAllowance, submitAnswer,
+    previewOption, applyOption, previewItem, applyItem, applyAll, dismissItem, askItem, cancelQuestion: () => setPendingQuestion(null)
   }
 }

@@ -60,13 +60,20 @@ export function scoreKeywords(resume = {}, keywords = []) {
     ...list(resume.experience).flatMap(item => list(item?.bullets).slice(0, 2)),
     ...list(resume.projects).flatMap(item => [item?.description, ...list(item?.bullets).slice(0, 1)])
   ].join('\n'))
+  // Evidence: used in the work described (strong), only named in a list or summary (listed), or nowhere.
+  const workText = stripMarks([
+    ...list(resume.experience).flatMap(item => [item?.role, item?.description, ...list(item?.bullets)]),
+    ...list(resume.projects).flatMap(item => [item?.description, ...list(item?.bullets)]),
+    ...list(resume.education).flatMap(item => list(item?.details))
+  ].filter(Boolean).join('\n'))
   const selected = list(keywords).filter(keyword => keyword?.selected !== false)
   const rows = selected.map(keyword => {
     const found = textHasTerm(parts.all, keyword.term)
     const resumeCount = found ? Math.max(1, countTerm(parts.all, keyword.term)) : 0
     const prominent = found && textHasTerm(prominentText, keyword.term)
     const coverage = found ? 0.7 + (prominent ? 0.2 : 0) + (resumeCount >= 2 ? 0.1 : 0) : 0
-    return { ...keyword, found, prominent, resumeCount, coverage, weight: weightOf(keyword) }
+    const evidence = !found ? 'none' : textHasTerm(workText, keyword.term) ? 'strong' : 'listed'
+    return { ...keyword, found, prominent, evidence, resumeCount, coverage, weight: weightOf(keyword) }
   })
   const total = rows.reduce((sum, row) => sum + row.weight, 0)
   const score = total ? Math.round(rows.reduce((sum, row) => sum + row.weight * row.coverage, 0) / total * 100) : 0

@@ -6,6 +6,7 @@ import { createGitHubRouter } from './routes/github.routes.js'
 import resumeRoutes from './routes/resume.routes.js'
 import nimbusRoutes from './routes/nimbus.routes.js'
 import jdRoutes from './routes/jd.routes.js'
+import { createInterviewRouter } from './routes/interview.routes.js'
 import userRoutes from './routes/user.routes.js'
 import jobsRoutes from './routes/jobs.routes.js'
 import { createHrRouter } from './routes/hr.routes.js'
@@ -51,6 +52,8 @@ app.use('/api/resume', requireUser, userAiLimits, enforceDailyTokenBudget, docum
 app.use('/api/nimbus', requireUser, userAiLimits, enforceDailyTokenBudget, smallJson, trackAiUsage, nimbusRoutes)
 // Job tailoring and the job tracker are Pro features (shared/plans.js).
 app.use('/api/jd', requireUser, createRequirePro({ feature: 'jobTailoring' }), userAiLimits, enforceDailyTokenBudget, smallJson, trackAiUsage, jdRoutes)
+// The mock interview has its own monthly allowance, so the daily token cap does not cut one off halfway.
+app.use('/api/interview', requireUser, smallJson, createInterviewRouter({ aiGuard: [...userAiLimits, trackAiUsage] }))
 const requireJobsUser = createRequireUser({ signInMessage: `Sign in to ${BRAND.name} to use the job tracker.`, unavailableMessage: 'Sign-in can’t be checked on the server right now. Please try again in a few minutes.' })
 app.use('/api/jobs', requireJobsUser, createRequirePro({ feature: 'jobTracker' }), smallJson, jobsRoutes)
 // Saved resumes: signed-in users only, scoped to their own uid. Body cap = the 500 KB resume limit plus the request envelope.

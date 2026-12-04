@@ -6,13 +6,13 @@ import AiRail from '../components/editor/AiRail.jsx'
 import NimbusChat from '../components/nimbus/NimbusChat.jsx'
 import CoverLetterPage, { letterPresentationOf } from './CoverLetterPage.jsx'
 import LetterDetails from './LetterDetails.jsx'
+import SpellingLayer from '../spelling/SpellingLayer.jsx'
 import LetterGuide from './LetterGuide.jsx'
 import SignatureControls from './SignatureControls.jsx'
 import { importSignature, renderSignature } from './signature.js'
 import useNimbusTurns, { settleLayout } from '../nimbus/useNimbusTurns.js'
 import { stableKey } from '../nimbus/nimbusItems.js'
-import { runLocalLetterFeature, letterSuggestions } from './localLetterFeatures.js'
-import { LETTER_CATEGORIES, LETTER_FEATURES } from '../../shared/nimbusFeatures.js'
+import { LETTER_FEATURES } from '../../shared/nimbusFeatures.js'
 import { MIN_READABLE_BASE_SIZE } from '../../shared/nimbusPlan.js'
 import { greetingFor } from '../nimbus/greeting.js'
 import useEditorHistory from '../editor/useEditorHistory.js'
@@ -27,7 +27,8 @@ import { PAPER_OPTIONS, applyLetterEdit, applyLetterOperations, createLetter, le
 import '../cover-letter.css'
 
 // Letter checks (shared/letterLint.js) that a NIMBUS letter feature takes care of.
-const CHECK_FEATURES = { opening: 'letter-opening', why: 'letter-why', action: 'letter-closing', person: 'letter-address', company: 'letter-address', original: 'letter-repeats', result: 'letter-rewrite', length: 'letter-shorten', role: 'letter-opening' }
+// Letter guide checks that NIMBUS's Rewrite tool can act on.
+const FIXABLE = new Set(['opening', 'why', 'action', 'role', 'company', 'result', 'length', 'original'])
 export const initialLetterMessages = [{ id: 'welcome', role: 'assistant', status: 'done', text: 'Hi, I’m NIMBUS. I can write your cover letter from your resume and the job post, or improve any paragraph.' }]
 const HEADER_KEYS = ['fullName', 'headline', 'email', 'phone', 'location', 'links']
 const pick = (source, keys) => Object.fromEntries(keys.map(key => [key, source?.[key]]))
@@ -169,6 +170,7 @@ export default function LetterStudio({
     const active = selectionRef.current
     const highlighted = active?.range ? String(active.text ?? '').slice(active.range.start, active.range.end) : ''
     return {
+      facts: presentation?.facts ?? [],
       document: 'letter',
       resumeData: resume,
       letter: { role: roleOf(current, resume), date: current.dateAuto ? '' : current.date, recipient: current.recipient, subject: current.subject, showSubject: current.showSubject, salutation: current.salutation, signoff: current.signoff, paragraphs: current.paragraphs.map(({ kind, text }) => ({ kind, text })) },
@@ -217,7 +219,6 @@ export default function LetterStudio({
       restore: snapshot => { setLetter(snapshot.letter); setResume(snapshot.resumeData) },
       applyOperations, buildContext,
       fitToOnePage: fitLetterToOnePage,
-      runLocal: (feature, answers) => runLocalLetterFeature(feature.id, answers, { letter: latest.current.letter, job }),
       resumeId: async () => {
         if (!getResumeId) throw new Error('Sign in and save your resume first, then NIMBUS can use AI on this letter.')
         return getResumeId()
@@ -306,6 +307,11 @@ export default function LetterStudio({
     textColor={letter.presentation.textColor} accentColor={letter.presentation.accentColor || pres.accentColor || accentDefault} paper={paperColor} />
   const paperControls = <section className="fp-group">
     <h3>Page</h3>
+    <div className="fp-field is-wide"><span className="fp-label">Paragraph spacing</span>
+      <div className="fp-segmented" role="group" aria-label="Paragraph spacing">
+        {[['compact', 'Tight'], ['standard', 'Standard'], ['spacious', 'Roomy']].map(([id, label]) => <button key={id} type="button" className={(letter.presentation.spacing ?? 'standard') === id ? 'is-active' : ''} aria-pressed={(letter.presentation.spacing ?? 'standard') === id} onClick={() => setPresentation({ spacing: id })}>{label}</button>)}
+      </div>
+    </div>
     <div className="fp-field is-wide"><span className="fp-label">Paper colour</span>
       <div className="fp-segmented" role="group" aria-label="Paper colour">
         {PAPER_OPTIONS.map(option => <button key={option.id} type="button" className={letter.presentation.paper === option.id ? 'is-active' : ''} aria-pressed={letter.presentation.paper === option.id} onClick={() => setPresentation({ paper: option.id })}>{option.label}</button>)}
@@ -343,22 +349,13 @@ export default function LetterStudio({
 
   // ---- NIMBUS menu for the letter (docs/nimbus-features-plan.md) ----
   const written = letter.paragraphs.some(paragraph => String(paragraph.text ?? '').trim())
-  const letterSuggested = [...new Set([
-    ...(written ? [] : ['letter-write', 'letter-opening']),
-    ...lint.checks.filter(check => check.status === 'fail').map(check => CHECK_FEATURES[check.id]).filter(Boolean),
-    ...(pages > 1 ? ['letter-fit', 'letter-shorten'] : []),
-    'letter-spelling', 'letter-address', 'letter-spacing'
-  ])]
-  const letterForSelection = /^letter\.paragraph\./.test(String(selection?.path ?? '')) ? ['letter-rewrite', 'letter-spelling'] : []
   const chat = <NimbusChat inputRef={inputRef} turns={messages} busy={nimbus.busy} phase={nimbus.phase} task={nimbus.task} available actions={nimbus}
     greeting={greetingFor({ displayName: userName, resumeName: resumeData?.fullName })}
-    pro={pro} onUpgrade={onUpgrade} features={LETTER_FEATURES} categories={LETTER_CATEGORIES}
+    pro={pro} onUpgrade={onUpgrade} features={LETTER_FEATURES}
     featureContext={{ resumeData, letter, selection, job: job ? { title: job.title ?? '', company: job.company ?? '' } : null }}
-    suggested={letterSuggested} selectionFeatures={letterForSelection}
-    typedSuggestions={question => letterSuggestions(question, { letter, job, role: roleOf(letter, resumeData) })}
     launch={launch} documentNoun="letter" />
   const left = <AiRail nimbus={chat} docks={<>
-    <LetterGuide result={lint} busy={nimbus.busy} fixable={check => Boolean(CHECK_FEATURES[check.id])} onFix={check => CHECK_FEATURES[check.id] && setLaunch({ featureId: CHECK_FEATURES[check.id], note: check.detail, nonce: Date.now() })} />
+    <LetterGuide result={lint} busy={nimbus.busy} fixable={check => FIXABLE.has(check.id)} onFix={check => FIXABLE.has(check.id) && setLaunch({ featureId: 'letter-rewrite', note: check.detail, nonce: Date.now() })} />
     <div className="rail-evidence rail-tailor">
       <svg className="rail-evidence-logo" viewBox="0 0 20 20" aria-hidden="true"><circle cx="10" cy="10" r="7" fill="none" stroke="currentColor" strokeWidth="1.6" /><circle cx="10" cy="10" r="3.2" fill="currentColor" /></svg>
       <span><b>Tailor to a job</b><small>Match your resume to this job first</small></span>
@@ -403,7 +400,7 @@ export default function LetterStudio({
   const canvas = <div className="studio-canvas letter-canvas" style={{ '--canvas-zoom': zoom }}>
     <CoverLetterPage template={template} resumeData={resumeData} letter={letter} presentation={presentation} onEdit={handleEdit} onSelect={selectElement}
       selectedId={selection?.id ?? null} onPages={setPages} onSignatureClick={pickSignature} />
-    {pages > 1 && <p className="letter-over" role="status">This letter runs onto {pages} pages. Shorten it, or use NIMBUS: “Fit on one page” or “Shorten my letter”.</p>}
+    {pages > 1 && <p className="letter-over" role="status">This letter runs onto {pages} pages. <button type="button" className="btn btn-link" onClick={fitLetterToOnePage}>Fit on one page</button></p>}
   </div>
 
   return <div className="studio letter-studio">
@@ -411,6 +408,7 @@ export default function LetterStudio({
     <input ref={sigInputRef} className="upload-input" type="file" accept="image/png,image/jpeg,image/webp,.png,.jpg,.jpeg,.webp" aria-label="Choose a signature image" onChange={onSignatureFile} />
     {notice && <p className="form-error letter-notice" role="alert">{notice} <button type="button" className="btn btn-link" onClick={() => setNotice('')}>Dismiss</button></p>}
     <EditorShell left={left} centre={canvas} right={right} leftLabel="NIMBUS" rightLabel="Details" centreLabel="Letter" />
+    <SpellingLayer root=".letter-canvas" resumeData={resumeData} onFix={handleEdit} />
     {printing && createPortal(<div className="print-root letter-print-root" aria-hidden="true"><LetterPrintPage template={template} resumeData={resumeData} letter={letter} presentation={presentation} /></div>, document.body)}
   </div>
 }

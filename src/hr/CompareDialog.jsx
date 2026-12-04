@@ -36,7 +36,7 @@ export default function CompareDialog({ openingId, ids, blind, onClose, onOpen }
     <div className="hr-scrim" onClick={onClose} aria-hidden="true" />
     <section className="hr-modal hr-compare" role="dialog" aria-modal="true" aria-labelledby="hr-compare-title">
       <header className="hr-modal-head">
-        <div><p className="hr-eyebrow">Side by side</p><h2 id="hr-compare-title">Compare {ids.length} resumes</h2></div>
+        <div><h2 id="hr-compare-title">Compare {ids.length} resumes</h2></div>
         <button ref={closeRef} className="hr-icon-btn" type="button" onClick={onClose} aria-label="Close"><Icon name="close" /></button>
       </header>
       {error && <p className="hr-alert hr-alert--error" role="alert">{error}</p>}

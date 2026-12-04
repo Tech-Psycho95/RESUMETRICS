@@ -889,7 +889,7 @@ export default function ResumeTemplateLayout({ resumeData = {}, editorRef, varia
         aria-multiline={readOnly ? undefined : 'true'}
         aria-label={readOnly ? 'Resume preview' : 'Generated editable resume'}
         suppressContentEditableWarning
-        // The browser's spell checker flags tech names (Supabase, TanStack, Vite) as mistakes; NIMBUS has its own.
+        // The browser's spell checker flags tech names (Supabase, TanStack, Vite) as mistakes; src/spelling checks instead.
         spellCheck={false}
         onBlur={commitManualEdit}
         onMouseUp={selectResumeElement}

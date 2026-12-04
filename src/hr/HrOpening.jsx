@@ -4,6 +4,7 @@ import { HR_CATEGORY_LABELS, STATUS_LABELS } from '../../shared/hrScoring.js'
 import { extractResumeDocument } from '../utils/extractResumeDocument.js'
 import { hrApi } from './hrApi.js'
 import { useHrSession } from './HrApp.jsx'
+import ScoreRing from '../components/charts/ScoreRing.jsx'
 import CandidatePanel from './CandidatePanel.jsx'
 import CandidateScatter from './CandidateScatter.jsx'
 import CompareDialog from './CompareDialog.jsx'
@@ -14,11 +15,22 @@ const ACCEPT = '.pdf,.docx,.txt,application/pdf,application/vnd.openxmlformats-o
 const MAX_WAITS = 8
 const wait = ms => new Promise(resolve => setTimeout(resolve, ms))
 const QUEUE_LABEL = { queued: 'Queued', reading: 'Reading file', scoring: 'Reading and scoring', waiting: 'Waiting for AI capacity', done: 'Scored', skipped: 'Skipped', failed: 'Failed' }
+
+// Beside each file: a turning ring while it is read, then the score alone, filling from 0 and redder the lower it is.
+// Words appear only when there is something to tell: a wait, a skip or a failure.
+function QueueResult({ item }) {
+  if (item.status === 'done') return <ScoreRing score={item.score} size={40} stroke={4} label="" suffix="" duration={1400} />
+  const told = ['waiting', 'skipped', 'failed'].includes(item.status)
+  return <span className="hr-queue-result">
+    {told && <span className="hr-queue-status">{QUEUE_LABEL[item.status]}{item.message ? ` · ${item.message}` : ''}</span>}
+    {!FINISHED.includes(item.status) && <span className={`hr-queue-ring${item.status === 'queued' ? '' : ' is-turning'}`} role="status" aria-label={QUEUE_LABEL[item.status]} />}
+  </span>
+}
 const FINISHED = ['done', 'skipped', 'failed']
 const NO_FILTERS = { status: 'all', mustAll: false, minScore: 0, query: '' }
 
 /** Files are read and scored one at a time, so each shows its own progress and the AI budget is shared fairly. */
-function useUploadQueue(openingId, onScored, blindRef) {
+function useUploadQueue(openingId, onScored) {
   const [items, setItems] = useState([])
   const queue = useRef([])
   const running = useRef(false)
@@ -37,7 +49,7 @@ function useUploadQueue(openingId, onScored, blindRef) {
           try {
             const candidate = await hrApi.uploadCandidate(openingId, file.name, document)
             await hrApi.keepFile(openingId, candidate.id, file)
-            update(key, { status: 'done', message: blindRef.current ? `score ${candidate.score}` : `${candidate.name} · ${candidate.score}` })
+            update(key, { status: 'done', message: '', score: candidate.score })
             onScored()
             break
           } catch (problem) {
@@ -54,7 +66,7 @@ function useUploadQueue(openingId, onScored, blindRef) {
       }
     }
     running.current = false
-  }, [openingId, onScored, blindRef])
+  }, [openingId, onScored])
 
   const add = (files, room, limit) => {
     const accepted = files.slice(0, Math.max(0, room))
@@ -111,7 +123,6 @@ export default function HrOpening() {
   const [busy, setBusy] = useState(false)
   const [dragging, setDragging] = useState(false)
   const inputRef = useRef(null)
-  const blindRef = useRef(false)
 
   // The tab is opened inside the click so the browser allows it; the file fills it once it arrives.
   const openOriginal = candidateId => {
@@ -122,11 +133,10 @@ export default function HrOpening() {
 
   const load = useCallback(() => hrApi.getOpening(openingId).then(next => { setData(next); setError('') }).catch(problem => setError(problem.message)), [openingId])
   useEffect(() => { load() }, [load])
-  const queue = useUploadQueue(openingId, load, blindRef)
+  const queue = useUploadQueue(openingId, load)
 
   const opening = data?.opening
   const blind = Boolean(opening?.blind)
-  blindRef.current = blind
   const closed = opening?.status === 'closed'
   const all = useMemo(() => data?.candidates ?? [], [data])
   const ranks = useMemo(() => new Map([...all].sort(SORTS.score).map((row, index) => [row.id, index + 1])), [all])
@@ -252,9 +262,8 @@ export default function HrOpening() {
       </div>
       <ul>
         {queue.items.map(item => <li key={item.key} className={`hr-queue-item is-${item.status}`}>
-          <span className="hr-queue-dot" aria-hidden="true" />
           <span className="hr-queue-name">{blind ? 'Resume file' : item.name}</span>
-          <span className="hr-queue-status">{QUEUE_LABEL[item.status]}{item.message ? ` · ${item.message}` : ''}</span>
+          <QueueResult item={item} />
         </li>)}
       </ul>
     </section>}
@@ -306,7 +315,7 @@ export default function HrOpening() {
                 <td className="hr-col-check" onClick={event => event.stopPropagation()}><input type="checkbox" aria-label={`Select ${displayName(row, blind)}`} checked={selected.has(row.id)} onChange={() => toggle(row.id)} /></td>
                 <td className="hr-num hr-rank">{ranks.get(row.id)}</td>
                 <td><b>{displayName(row, blind)}</b><span className="hr-sub">{row.headline || (isHidden(row, blind) ? '' : row.fileName)}</span></td>
-                <td><ScoreMark score={row.score} size="sm" />{(row.aheadOn || row.behindOn) && <span className="hr-tiebreak" title="Same total: the tie-break decided the order">{row.aheadOn ? `Ahead on ${row.aheadOn}` : `Behind on ${row.behindOn}`}</span>}</td>
+                <td><ScoreMark score={row.score} size="sm" />{row.hidden && <span className="hr-tiebreak" title="The file holds text a reader cannot see">Hidden text</span>}{(row.aheadOn || row.behindOn) && <span className="hr-tiebreak" title="Same total: the tie-break decided the order">{row.aheadOn ? `Ahead on ${row.aheadOn}` : `Behind on ${row.behindOn}`}</span>}</td>
                 <td><StatusBadge status={row.status} />{row.reason && <span className="hr-sub" title={row.reason}>{row.reason.length > 28 ? `${row.reason.slice(0, 27)}…` : row.reason}</span>}</td>
                 {Object.keys(weights).map(key => <td key={key} className="hr-col-meter"><Meter value={row.categories[key]} label={HR_CATEGORY_LABELS[key]} /><span className="hr-meter-num">{row.categories[key]}</span></td>)}
                 <td className="hr-num">{row.mustHaveMet}/{row.mustHaveTotal}</td>

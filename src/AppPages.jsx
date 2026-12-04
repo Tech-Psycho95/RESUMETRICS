@@ -11,6 +11,7 @@ import ResumeStartOptions, { FileTypeIcon } from './components/ResumeStartOption
 import ResumeExtractionReview from './components/ResumeExtractionReview.jsx'
 import NimbusChat from './components/nimbus/NimbusChat.jsx'
 import EditorShell from './components/editor/EditorShell.jsx'
+import SpellingLayer from './spelling/SpellingLayer.jsx'
 import FormatPanel from './components/editor/FormatPanel.jsx'
 import StructurePanel from './components/editor/StructurePanel.jsx'
 import { addableSections, applyStructureAction, ENTRY_SECTIONS, structureFor } from './editor/resumeStructure.js'
@@ -23,7 +24,7 @@ import { describeResumeElement } from './editor/describeResumeElement.js'
 import useEditorHistory from './editor/useEditorHistory.js'
 import { useResumeAutosave } from './hooks/useResumeAutosave.js'
 import { buildResumeFields, hashFields, splitSavedPresentation } from './db/resumeFields.js'
-import { listResumes, getResume, deleteResume, renameResume, getEvidence, deleteEvidence } from './utils/userApi.js'
+import { listResumes, getResume, deleteResume, renameResume, duplicateResume, getEvidence, deleteEvidence } from './utils/userApi.js'
 import { scanFromEvidence } from './db/evidenceState.js'
 import { skillsAddedSince } from '../shared/githubEvidenceMath.js'
 import { projectsFor, setCachedProjects } from './db/projectsCache.js'
@@ -52,20 +53,20 @@ import { applyNimbusOperations } from './nimbus/applyNimbusOperations.js'
 import { MIN_READABLE_BASE_SIZE } from '../shared/nimbusPlan.js'
 import useNimbusTurns, { settleLayout } from './nimbus/useNimbusTurns.js'
 import { conversationText, stableKey } from './nimbus/nimbusItems.js'
-import { runLocalFeature, SECTION_NAME_IDEAS } from './nimbus/localFeatures.js'
-import { RESUME_CATEGORIES, RESUME_FEATURES, featureForFinding } from '../shared/nimbusFeatures.js'
+import { runLocalFeature } from './nimbus/localFeatures.js'
+import { RESUME_FEATURES } from '../shared/nimbusFeatures.js'
 import { greetingFor } from './nimbus/greeting.js'
-import { scoreResume } from '../shared/resumeLint.js'
+import { resumeChecks } from '../shared/resumeChecks.js'
 import ResumeMiniature from './components/ResumeMiniature.jsx'
-import AtsScorePanel from './components/AtsScorePanel.jsx'
-import { scanDraftResume, scanUploadedResume } from './utils/atsScan.js'
+import ScorePanel from './components/ScorePanel.jsx'
+import { draftReport, misspelledIn, uploadReport } from './utils/resumeReport.js'
 import ResumeGateDialog, { gateTools } from './pages/ResumeGate.jsx'
 import CoverLetterPage from './coverLetter/CoverLetterPage.jsx'
 import LetterStudio, { LetterPrintPage, initialLetterMessages } from './coverLetter/LetterStudio.jsx'
 import { createLetter, letterFromJob, letterToText } from '../shared/letterModel.js'
 import { buildSkillAwareRoleAnalysis } from '../shared/roleAnalysis.js'
 import { resumeCompletion, resumeCompletionParts } from '../shared/resumeCompletion.js'
-import { AI_EDITS_PER_RESUME, COUNTED_DELETE_PERCENT, FREE_RESUME_LIMIT, PRICES } from '../shared/plans.js'
+import { AI_EDITS_PER_RESUME, COUNTED_DELETE_PERCENT, FREE_RESUME_LIMIT, INTERVIEWS_PER_MONTH, PRICES } from '../shared/plans.js'
 import { HR_FREE_OPENING_LIMIT, HR_FREE_RESUMES_PER_OPENING, HR_PRO_RESUMES_PER_OPENING } from '../shared/hrPlans.js'
 import { usePlan } from './context/PlanContext.jsx'
 import UpgradeDialog from './plan/UpgradeDialog.jsx'
@@ -90,7 +91,8 @@ const navSections = [
   ] },
   { label: 'Career tools', items: [
     ['Job tailoring', null, 'target', 'tailor', true],
-    ['Job tracker', '/jobs', 'briefcase', null, true]
+    ['Job tracker', '/jobs', 'briefcase', null, true],
+    ['Mock interview', '/interview', 'chat']
   ] }
 ]
 const navUtilityItems = [
@@ -317,6 +319,7 @@ function Icon({ name, size = 18 }) {
   if (name === 'briefcase') return <svg {...common}><rect x="3" y="7" width="18" height="13" rx="2" /><path d="M9 7V5a1 1 0 0 1 1-1h4a1 1 0 0 1 1 1v2M3 12.5h18" /></svg>
   if (name === 'mail') return <svg {...common}><rect x="3" y="5" width="18" height="14" rx="2" /><path d="m4 7 8 6 8-6" /></svg>
   if (name === 'plus') return <svg {...common}><path d="M12 5v14M5 12h14" /></svg>
+  if (name === 'chat') return <svg {...common}><path d="M4 5h16v11h-8l-5 4v-4H4V5Z" /><path d="M8.5 10.5h7" /></svg>
   return null
 }
 
@@ -682,7 +685,7 @@ function DashboardPage() {
           {selectedProject && health.missing.length > 0 && <span className="dashboard-health-next"><b>Next step</b>{health.missing[0].tip}</span>}
         </div>
 
-        <ul className="dashboard-health-stages" aria-label="Progress">
+        {selectedProject && <ul className="dashboard-health-stages" aria-label="Progress">
           {progressStages.map(stage => <li key={stage.key}>
             <span className="dashboard-health-stage-icon" aria-hidden="true"><Icon name={stage.icon} size={18} /></span>
             <span className="dashboard-health-stage-body">
@@ -690,7 +693,7 @@ function DashboardPage() {
               <span className="dashboard-health-stage-bar" role="progressbar" aria-label={stage.label} aria-valuemin={0} aria-valuemax={100} aria-valuenow={stage.value}><span style={{ width: `${stage.value}%` }} /></span>
             </span>
           </li>)}
-        </ul>
+        </ul>}
 
         <figure className="dashboard-health-preview" aria-hidden="true">
           <div className="dashboard-health-paper">
@@ -776,7 +779,7 @@ function SettingsPage() {
 }
 
 // Help & support. Every answer describes what the app does today; numbers come from shared/plans.js and
-// shared/hrPlans.js where they can, and the rest (24 templates, 131 fonts, 56 focused NIMBUS features) from the template
+// shared/hrPlans.js where they can, and the rest (24 templates, 131 fonts) from the template
 // registry, src/fonts/fontCatalogue.json and shared/nimbusFeatures.js, so keep them in step when those change.
 const rupees = amount => `₹${amount.toLocaleString('en-IN')}`
 
@@ -796,7 +799,7 @@ const helpArticles = [
   { topic: 'start', question: `What is ${BRAND.name}?`, answer: `${BRAND.name} has two sides. For job seekers it is a resume workspace: import or write one resume, then rework it into the right version for every job with NIMBUS, an AI writing partner that only uses your own facts. Tailor it to a job post, back your skills with your GitHub work, write cover letters, and find and track openings. For hiring teams, ${BRAND.hiring} (/hr) organizes the resumes you receive: post an opening, drop in the resumes, and get them read, scored and sorted against the job.` },
   { topic: 'start', question: `Can I try ${BRAND.name} before signing in?`, answer: 'Yes. Press Try the demo on the sign-in page. You get a private demo workspace with every Pro feature and no daily AI limits, without creating an account. It is deleted after 24 hours, so download anything you want to keep. Hiring teams have their own demo: Explore the demo on the HR sign-in page.' },
   { topic: 'start', question: 'How do I create my first resume?', steps: ['Open Resume workspace from the sidebar, or select Create new project on the dashboard.', 'Start from scratch, upload a resume, or import your LinkedIn profile.', 'Pick a template. You will see a live preview of each design.', 'Fill in or review your sections in the editor. It saves automatically, and you can export whenever you like.'] },
-  { topic: 'start', question: 'What can I do from the sidebar?', answer: 'Main menu has the Dashboard, the Resume workspace, Templates and Plan. Resume tools has Cover letters and the Evidence check. Career tools has Job tailoring and the Job tracker. Cover letters, Evidence check and Job tailoring work on a saved resume, so each one opens a short list of your saved resumes to choose from.' },
+  { topic: 'start', question: 'What can I do from the sidebar?', answer: 'Main menu has the Dashboard, the Resume workspace, Templates and Plan. Resume tools has Cover letters and the Evidence check. Career tools has Job tailoring, the Job tracker and the Mock interview. Cover letters, Evidence check and Job tailoring work on a saved resume, so each one opens a short list of your saved resumes to choose from.' },
   { topic: 'start', question: 'What can I do with my projects on the dashboard?', answer: 'Every saved resume shows as a card with a live miniature of the resume in its own template. Select a card to see its progress at the top, then press Open. The ⋮ menu on a card lets you rename it, export it as a text file or delete it.' },
   { topic: 'start', question: 'Why do I need to sign in with Google?', answer: `Signing in keeps your resumes private to you and lets them follow you to any device. It also lets ${BRAND.name} connect services such as GitHub to your account. Your Google password is never seen or stored by ${BRAND.name}.` },
   { topic: 'import', question: 'Which files can I import?', answer: 'You can import PDF, DOCX and TXT files. PDFs exported from a word processor work best. Scanned images or photos of a resume may not contain readable text.' },
@@ -805,16 +808,20 @@ const helpArticles = [
   { topic: 'editing', question: 'How do I edit text on my resume?', answer: 'In the editor, click any text on the resume to edit it. The Format panel changes fonts, size and colours, and you can highlight words to make just those bold, italic or underlined.' },
   { topic: 'editing', question: 'Can I change the template or font later?', answer: 'Yes. Switching templates keeps all your content, so you never retype anything. There are 24 templates, single and two-column, and a catalogue of 131 fonts in the Format panel. Pick a single-column design with a plain font if the employer uses applicant tracking systems.' },
   { topic: 'editing', question: 'Can I move things around on the page?', answer: 'Yes. Press and hold any part of the resume, such as a heading, a date or a line, then drag it. A quick click still edits the text as usual, and Alt with the arrow keys nudges the part you clicked. If the part would sit on other text, a line or the page edge, its outline turns red; let go there and it slides back to the last clear spot. Moving a part only changes where it is drawn, so page breaks and the order applicant tracking systems read stay the same, and the move belongs to the template you made it in.' },
-  { topic: 'editing', question: 'How do I remove or add parts of my resume?', answer: 'Click a part of the resume and the Format panel offers to remove it, its whole entry or its whole section, or to add what the entry is missing, such as a description, a bullet or a link. Click a section heading to add an entry to it or to remove the section. With nothing selected, the panel lists the sections you removed so you can put them back. Undo any of it from the panel’s note or with Ctrl+Z.' },
+  { topic: 'editing', question: 'How do I remove or add parts of my resume?', answer: 'Click a part of the resume and the Format panel offers to remove it, its whole entry or its whole section, or to add what the entry is missing, such as a description, a bullet or a link. Click a section heading to rename the section, add an entry to it or remove it. With nothing selected, the panel lists the sections you removed so you can put them back. Undo any of it from the panel’s note or with Ctrl+Z.' },
   { topic: 'editing', question: 'How are links shown on my resume?', answer: `Each link shows as the name of the site it leads to, such as LinkedIn, Behance, GitHub or a portfolio site, so the page stays tidy. When ${BRAND.name} does not recognise a site, the link shows its address and the Format panel asks you to name it. You can rename any link there too.` },
   { topic: 'editing', question: 'Can I make one panel bigger?', answer: 'Yes. Double-click blank space in NIMBUS or in the Format panel to widen it beside your resume and close the other side. Double-click blank space on the resume to show it alone, larger. Double-click blank space again, press Esc or choose Show all panels to bring all three back.' },
   { topic: 'editing', question: 'Can I add a profile photo?', answer: 'Yes, on templates that support a photo. Upload a JPEG image from the editor, then adjust its position and size.' },
-  { topic: 'nimbus', question: 'What can NIMBUS do?', answer: 'NIMBUS sits beside your resume and your cover letter. Open its menu and pick one of 56 focused resume features, grouped under Summary & header, Bullets, Entries, Skills, Sections, Design, Polish and Job, or search for one by name; the cover letter has its own list. Answer its one or two questions and it does the job on the page. Suggestion lists show an arrow in front of each change: hover to preview it, press to apply it. Every finished task is kept under Executed with your answers, and Undo takes back NIMBUS’s last change. It never invents facts: anything it needs from you, it asks.' },
-  { topic: 'nimbus', question: 'How many AI edits do I get?', answer: `Features marked Instant run without AI and never count. Any other feature uses one AI edit each time it runs and brings back a result. Each resume has ${AI_EDITS_PER_RESUME.free} AI edits on Free and ${AI_EDITS_PER_RESUME.pro} on Pro, and its cover letter shares that count. NIMBUS shows how many are left, and a duplicated resume keeps the count of the one it came from.` },
-  { topic: 'nimbus', question: 'Which NIMBUS features need Pro?', answer: 'Free accounts get every Instant feature and most focused AI features. Pro adds the whole-resume tools that need broader judgment, such as Tailor to my job, Cut to one page, Add numbers to my bullets and Strengthen all bullets, plus whole-letter writing. Pro features show in the menu so you can see what they do.' },
-  { topic: 'nimbus', question: 'Can NIMBUS add a job or project from text I paste?', answer: 'Yes. Choose Add an experience or Add a project and paste the description. NIMBUS turns it into a new entry in the right section, and brings the section back if you had removed it. It keeps the entry short: a one-line description, two or three bullets and only the main tools. It never adds a second copy of an entry you already have, and it leaves out links you did not give it.' },
-  { topic: 'nimbus', question: 'How do I add a cover letter to my resume?', steps: ['Open Cover letters from the sidebar and pick a saved resume, or press Cover letter on the bar under NIMBUS in the editor.', 'Paste the job post under Details, then pick Write my letter (or one paragraph at a time) in NIMBUS, or type it on the page.', 'Upload a photo of your signature under Format, then press Add to resume. The letter becomes page 1 and is included when you export.'] },
-  { topic: 'jobs', question: 'How do I tailor my resume to a job?', steps: ['Job tailoring is part of Pro. Open it under Career tools in the sidebar and pick a saved resume.', 'Paste the job description or attach the posting, then press Score my resume.', 'Go through the fixes one at a time: each shows what will change and how many points it adds. Press Apply change to put it on your resume, or Skip it. Undo takes back any fix you applied.', 'Ideas only you can add lists changes that need facts we don’t have. They are never applied for you; you can answer them with NIMBUS.'] },
+  { topic: 'nimbus', question: 'What can NIMBUS do?', answer: 'NIMBUS sits beside your resume and your cover letter. It lists Checks first: problems it finds without AI, each with Fix or Show. Below are the tools: Tailor to a job, ATS Adjustment, Fix my English, Improve bullets, Reorder results, Lead with your best, Headline for your role, Summary, Add from my notes and Fit to one page; the cover letter has Write my letter and Rewrite. Every AI change is shown with the text before and after, and nothing changes until you accept it. It never invents facts: anything it needs from you, it asks.' },
+  { topic: 'nimbus', question: 'How many AI edits do I get?', answer: `Checks, spelling and page fitting run without AI and never count. An AI tool uses one AI edit each time it brings back a result. Each resume has ${AI_EDITS_PER_RESUME.free} AI edits on Free and ${AI_EDITS_PER_RESUME.pro} on Pro, and its cover letter shares that count. NIMBUS shows how many are left, and a duplicated resume keeps the count of the one it came from.` },
+  { topic: 'nimbus', question: 'Which NIMBUS tools need Pro?', answer: 'Free accounts get ATS Adjustment, Fix my English, Lead with your best, Headline for your role, Summary, Add from my notes, Improve bullets for one bullet or one role, and rewriting a paragraph of a letter. Pro adds Tailor to a job, Reorder results, writing a whole letter, improving every bullet at once and suggestions for cutting to one page.' },
+  { topic: 'nimbus', question: 'Can NIMBUS add a job or project from text I paste?', answer: 'Yes. Choose Add from my notes and paste what you did. NIMBUS works out whether it is a job, a project, an award or a certificate and shows the new text for you to accept. It never adds a second copy of an entry you already have, and it leaves out links you did not give it.' },
+  { topic: 'editing', question: 'How are spelling mistakes shown?', answer: 'They are underlined on the resume and the cover letter as you work. Click an underlined word to fix it or ignore it. The check runs in your browser, so your text is not sent anywhere for it, and underlines never print.' },
+  { topic: 'nimbus', question: 'How do I add a cover letter to my resume?', steps: ['Open Cover letters from the sidebar and pick a saved resume, or press Cover letter on the bar under NIMBUS in the editor.', 'Paste the job post under Details, then pick Write my letter in NIMBUS, or type it on the page.', 'Upload a photo of your signature under Format, then press Add to resume. The letter becomes page 1 and is included when you export.'] },
+  { topic: 'export', question: 'What do the resume score and “Can software read it?” mean?', steps: ['Strength, out of 100, is about what you say: results with figures, enough under each role, skills your work shows, complete details, clean writing and focus. Every lost point names the line and what would win it back.', 'Some things limit the score however tidy the page is, such as no figure in any bullet, no bullets, or text that is not real words. 85 and above is strong, 70 to 84 good, 50 to 69 needs work.', 'Can software read it? is a separate yes or no about the file or template: columns, tables, hidden text, contact details, headings and length. A check that cannot run is shown as not checked.', 'Code works both out, not AI, so the same resume always gets the same answer. It cannot tell whether a figure is true, and it is not a prediction of whether you will be hired.'] },
+  { topic: 'jobs', question: 'What is the Mock interview?', steps: ['Open Mock interview under Career tools in the sidebar. Pick a resume, then paste the job post or type the role.', 'NIMBUS studies both and asks questions written for you. Type each answer as you would say it. It may press further, as an interviewer would.', 'Each answer is scored out of 10 on relevance, a real example, structure, fit for the role and delivery, with a better version made only from your own facts. Fill any [blank] with what really happened.', 'A report at the end shows what to practise. Earlier interviews stay on the page until you delete them.'] },
+  { topic: 'jobs', question: 'How many mock interviews do I get?', answer: `Free accounts get ${INTERVIEWS_PER_MONTH.free} quick interview of 5 questions a month. Pro and Lifetime get ${INTERVIEWS_PER_MONTH.pro} a month, including full ones of 10 questions. An interview that cannot be prepared is not counted. The score is practice, not a prediction of the real interview.` },
+  { topic: 'jobs', question: 'How do I tailor my resume to a job?', steps: ['Job tailoring is part of Pro. Open it under Career tools in the sidebar and pick a saved resume.', 'Paste the job description or attach the posting, then press Score my resume. Press Tailor a copy if you want your original left as it is.', 'The keyword table shows what your work backs, what is only listed and what has no evidence. For a gap, say you have done it and describe it, or leave it out.', 'Go through the fixes one at a time: each shows what will change and how many points it adds. Press Apply change or Skip. Undo takes back any fix you applied.'] },
   { topic: 'jobs', question: 'How does the job tracker find jobs?', steps: ['The job tracker is part of Pro. Open it under Career tools in the sidebar.', 'It searches with the role, skills and location on your latest resume. Pick another resume, change the role, or choose a state or all of India. The location button fills in your state from your device’s location; only the state is used.', 'Openings are shown in one row per job board (LinkedIn, Naukri, Indeed and more), ranked by how well your resume matches, with the best one marked Highest match. Apply opens the posting on that board.', 'Below them, Worth a try lists realistic jobs that are not a perfect fit, such as a related role or one with a few skills to learn, each with why it is worth a look. Show more adds the long shots.', 'Press the heart to save a job, then move it from Saved to Applied, Interview and Offer under My applications.'] },
   { topic: 'jobs', question: `Why does ${BRAND.name} ask “Did you apply?”`, answer: `When you open a posting with Apply, ${BRAND.name} remembers it. When you come back to the Jobs page, or sign in again on any device, it asks whether you applied. Yes, I applied adds the job to My applications as Applied; Not yet asks again on your next visit; No stops asking. Jobs you already marked as applied are never asked about.` },
   { topic: 'evidence', question: 'Why connect GitHub?', answer: 'Open Evidence check from the sidebar and pick a resume, or press GitHub evidence on the bar under NIMBUS in the editor. Your 25 most recently updated repositories are scanned and each resume skill is shown with its share of your code; under 5% counts as too little evidence.' },
@@ -823,10 +830,10 @@ const helpArticles = [
   { topic: 'export', question: 'Can I go back to an earlier version?', answer: 'Yes. Version history in the editor keeps automatic checkpoints, and you can also save a version yourself. Restoring one brings that version back without losing your newer work, since your current state is checkpointed first.' },
   { topic: 'export', question: 'Which formats can I download?', answer: 'Use the Export menu in the editor to download your resume as a PDF, a Word document (DOCX) or plain text (TXT). A cover letter added to the resume becomes its first page. On the dashboard, the ⋮ menu on a card exports a resume as a text file.' },
   { topic: 'export', question: 'Where is my data stored, and how do I remove it?', answer: `Your resumes, GitHub scans and job applications are stored in your ${BRAND.name} account and only you can open them. To remove a resume, use the ⋮ menu on its card and choose Delete; it is removed from your account for good. See Settings → Privacy & Data for more.` },
-  { topic: 'plans', question: 'What does the free plan include?', answer: `The free plan includes ${FREE_RESUME_LIMIT} resumes with every template, NIMBUS (every Instant feature and most AI features, with ${AI_EDITS_PER_RESUME.free} AI edits per resume), cover letters, the evidence check and export. Deleting a resume that is under ${COUNTED_DELETE_PERCENT}% complete frees its slot; a more complete one keeps counting.` },
-  { topic: 'plans', question: 'What does Pro add, and what does it cost?', answer: `Pro adds unlimited resumes, every NIMBUS feature with ${AI_EDITS_PER_RESUME.pro} AI edits per resume, job tailoring and the job tracker. It is ${rupees(PRICES.monthly)} a month or ${rupees(PRICES.yearly)} a year, or ${rupees(PRICES.lifetime)} once for lifetime access. Online checkout is not open yet: the Plan page will start it as soon as payments are connected. Your current plan is shown in Settings.` },
+  { topic: 'plans', question: 'What does the free plan include?', answer: `The free plan includes ${FREE_RESUME_LIMIT} resumes with every template, the checks and spelling, NIMBUS with ${AI_EDITS_PER_RESUME.free} AI edits per resume, cover letters, the evidence check and export. Deleting a resume that is under ${COUNTED_DELETE_PERCENT}% complete frees its slot; a more complete one keeps counting.` },
+  { topic: 'plans', question: 'What does Pro add, and what does it cost?', answer: `Pro adds unlimited resumes, every NIMBUS tool with ${AI_EDITS_PER_RESUME.pro} AI edits per resume, job tailoring and the job tracker. It is ${rupees(PRICES.monthly)} a month or ${rupees(PRICES.yearly)} a year, or ${rupees(PRICES.lifetime)} once for lifetime access. Online checkout is not open yet: the Plan page will start it as soon as payments are connected. Your current plan is shown in Settings.` },
   { topic: 'hiring', question: 'Is there a version for hiring teams?', answer: `Yes. ${BRAND.hiring} is a separate portal at /hr with its own work-email accounts. Describe the job once, upload the PDF, DOCX or TXT resumes you received, and each one is read into sections, scored out of 100 and ranked, with the reasons shown. Shortlist or reject in a click and export the shortlist. Open it from "Hiring? Sign in to the HR portal" on the sign-in page.` },
-  { topic: 'hiring', question: 'How are resumes scored?', answer: `Every resume is first checked against the ${BRAND.name} ATS Standard, the same fixed rulebook the resume workspace uses: a readable file, one column, standard section headings in the usual order, and clear contact details, among others. It is then scored out of 100 against the job you described. No two resumes share a total, so the ranking is always clear, and each score shows the reasons behind it.` },
+  { topic: 'hiring', question: 'How are resumes scored?', answer: 'Each resume is scored out of 100 against the job you described. No two resumes share a total, so the ranking is always clear, and each score shows the reasons behind it. Opening a resume also shows how strong it is as a document and whether software can read it. Those screen nobody out: apart from the small completeness part of the match, they only settle ties. A file holding text a reader cannot see is flagged.' },
   { topic: 'hiring', question: 'Can I screen without seeing names?', answer: 'Yes. Turn on Blind screening on an opening, and names and contact details stay hidden until you decide on each candidate.' },
   { topic: 'hiring', question: 'How do I contact shortlisted candidates?', answer: 'Shortlisted in the HR portal lists everyone you shortlisted across your openings, with the email, phone, location and links read from each resume, copy buttons and filters. To write to someone, pick what the email is for (an interview invite, a shortlist confirmation, a request for documents or a reschedule), fill in the details, then review and edit the drafted email, with an optional calendar file. For now each email is saved in the candidate’s history but not delivered, so send it from your own email.' },
   { topic: 'hiring', question: `What do Free and ${BRAND.hiring} Pro include?`, answer: `Free gives you ${HR_FREE_OPENING_LIMIT} job openings for the life of the account (deleting one does not give the slot back) and ${HR_FREE_RESUMES_PER_OPENING} resumes per opening. Hiring Pro gives you unlimited openings and ${HR_PRO_RESUMES_PER_OPENING} resumes per opening. Online checkout for Hiring Pro is not open yet.` },
@@ -854,7 +861,6 @@ function HelpPage() {
   return <Shell>
     <div className="help-page">
       <section className="help-hero">
-        <span className="help-hero-eyebrow">Help & support</span>
         <h1>Hi! How can we help you?</h1>
         <form className="help-search" role="search" onSubmit={event => { event.preventDefault(); articlesRef.current?.scrollIntoView({ behavior: 'smooth', block: 'start' }) }}>
           <label className="visually-hidden" htmlFor="help-search-input">Search help articles</label>
@@ -1110,14 +1116,16 @@ function MainPage() {
   const [structureNotice, setStructureNotice] = useState(null)
   const structureNoticeTimerRef = useRef(0)
   const [uploadedFileName, setUploadedFileName] = useState(() => restored('uploadedFileName', ''))
+  const [uploadedFileSignature, setUploadedFileSignature] = useState(() => restored('uploadedFileSignature', ''))
   const [parseMetadata, setParseMetadata] = useState(() => restored('parseMetadata', null))
   const [workspaceError, setWorkspaceError] = useState('')
   const [resumeName, setResumeName] = useState(() => restored('resumeName', 'Untitled resume'))
   const [editingName, setEditingName] = useState(false)
   const [exportLoading, setExportLoading] = useState(false)
   const [exportMenuOpen, setExportMenuOpen] = useState(false)
-  // The ATS scan of the resume as it was uploaded: the "before" the export dialog compares the edited draft with.
-  const [atsBaseline, setAtsBaseline] = useState(() => { try { return JSON.parse(localStorage.getItem('refile.atsBaseline.v1') || 'null') } catch { return null } })
+  // The report on the resume as it was uploaded: the "before" the export dialog compares the edited draft with.
+  const [scoreBaseline, setScoreBaseline] = useState(() => { try { return JSON.parse(localStorage.getItem('refile.scoreBaseline.v1') || 'null') } catch { return null } })
+  const scoringRef = useRef('')
   const [exportReviewOpen, setExportReviewOpen] = useState(false)
   const [exportText, setExportText] = useState('')
   const [deleteConfirmOpen, setDeleteConfirmOpen] = useState(false)
@@ -1143,29 +1151,40 @@ function MainPage() {
   const [coverLetterIncluded, setCoverLetterIncluded] = useState(() => restored('coverLetterIncluded', false))
   const [letterMessages, setLetterMessages] = useState(() => restored('letterMessages', initialLetterMessages))
   const selectedTemplate = getResumeTemplate(selectedTemplateId)
-  const keepAtsBaseline = value => {
-    setAtsBaseline(value)
-    try { if (value) localStorage.setItem('refile.atsBaseline.v1', JSON.stringify(value)); else localStorage.removeItem('refile.atsBaseline.v1') } catch { /* storage full or blocked: the score is just not remembered */ }
+  const keepScoreBaseline = value => {
+    setScoreBaseline(value)
+    try { if (value) localStorage.setItem('refile.scoreBaseline.v1', JSON.stringify(value)); else localStorage.removeItem('refile.scoreBaseline.v1') } catch { /* storage full or blocked: the score is just not remembered */ }
   }
-  // Shown on the review page. A resume reopened without its stored scan is scanned again from what was extracted.
-  const uploadScan = useMemo(() => {
+  // Shown on the review page: undefined while spelling is still being checked. A resume reopened without its stored
+  // report is scored again from what was extracted, with the file checks shown as unchecked.
+  const sameUpload = Boolean(scoreBaseline?.fileSignature && scoreBaseline.fileSignature === uploadedFileSignature)
+  const uploadedReport = useMemo(() => {
     if (!resumeData || !uploadedFileName) return null
-    if (atsBaseline?.fileName === uploadedFileName) return atsBaseline.scan
-    return scanUploadedResume(resumeData, { metadata: parseMetadata, fileName: uploadedFileName })
-  }, [atsBaseline, resumeData, uploadedFileName, parseMetadata])
-  const exportBefore = atsBaseline?.fileName === uploadedFileName ? atsBaseline?.scan ?? null : null
-  const draftScan = useMemo(() => exportReviewOpen && resumeData
-    ? scanDraftResume(resumeData, {
+    if (sameUpload && scoreBaseline.report !== undefined) return scoreBaseline.report
+    if (sameUpload && scoringRef.current === uploadedFileSignature) return undefined
+    return uploadReport(resumeData, { metadata: parseMetadata })
+  }, [scoreBaseline, sameUpload, resumeData, uploadedFileName, uploadedFileSignature, parseMetadata])
+  const exportBefore = sameUpload ? scoreBaseline.report ?? null : null
+  // The draft is scored when the export dialog opens, once its spelling has been checked.
+  const [draftSpelling, setDraftSpelling] = useState(undefined)
+  useEffect(() => {
+    if (!exportReviewOpen) return undefined
+    let current = true
+    setDraftSpelling(undefined)
+    misspelledIn(resumeData).then(words => { if (current) setDraftSpelling(words) })
+    return () => { current = false }
+  }, [exportReviewOpen, resumeData])
+  const draftScore = useMemo(() => exportReviewOpen && resumeData && draftSpelling !== undefined
+    ? draftReport(resumeData, {
       template: selectedTemplate,
       presentation: resumePresentation,
-      fontFamily,
       fontColor,
       useGlobalTextColor,
-      globalFontSize,
       pages: document.querySelectorAll('.studio-canvas .resume-page-document .resume-page-frame').length || null,
-      text: exportText
+      text: exportText,
+      misspelled: draftSpelling
     })
-    : null, [exportReviewOpen, resumeData, selectedTemplate, resumePresentation, fontFamily, fontColor, useGlobalTextColor, globalFontSize, exportText])
+    : undefined, [exportReviewOpen, resumeData, draftSpelling, selectedTemplate, resumePresentation, fontColor, useGlobalTextColor, exportText])
   const resumeElementRegistry = useMemo(() => buildResumeElementRegistry(resumeData ?? {}, resumePresentation), [resumeData, resumePresentation])
   const selectedElementDefinition = selectedResumeElement ? resumeElementRegistry.get(selectedResumeElement.id) : null
   const TemplateComponent = selectedTemplate?.component
@@ -1270,6 +1289,7 @@ function MainPage() {
     setFooterText(state.footerText)
     setConfirmedSections(state.confirmedSections)
     setUploadedFileName(state.uploadedFileName)
+    setUploadedFileSignature(state.uploadedFileSignature || '')
     setParseMetadata(state.parseMetadata)
     // Nothing from the previous draft's chats, letter, job match or undo history carries over.
     setCoverLetter(null)
@@ -1283,6 +1303,21 @@ function MainPage() {
     setWorkspaceError('')
     setWorkspaceMode('editor-ready')
     navigate(route, { replace: true })
+  }
+
+  // Tailor a copy: duplicate the saved resume and carry the job analysis over to it, leaving the original as it was.
+  const tailorOnCopy = async () => {
+    const current = cloudRef.current
+    if (!current?.id) throw new Error('Save your resume first.')
+    await cloudSave.saveNow()
+    const job = analysis
+    const post = description
+    const copy = await duplicateResume(current.id)
+    const company = job?.jd?.company || job?.jd?.title || 'tailored'
+    await renameResume(copy.id, `${resumeName} – ${company}`.slice(0, 120))
+    await openCloudResumeRef.current(copy.id, '/workspace/tailor')
+    setDescription(post)
+    setAnalysis(job)
   }
 
   // Load a saved project from the dashboard Open button
@@ -1329,14 +1364,14 @@ function MainPage() {
   useEffect(() => {
     if (!resumeData && workspaceMode === 'initial') return undefined
     const timer = window.setTimeout(() => {
-      const { photoDropped } = writeWorkspaceSnapshot({ workspaceMode, cloud, resumeData, selectedTemplateId, resumePresentation, uploadedFileName, parseMetadata, resumeName, fontColor, fontFamily, globalFontSize, useGlobalTextColor, footerText, assistantMessages: assistantMessages.slice(-40), aiTab, confirmedSections, description, analysis, coverLetter, coverLetterIncluded, letterMessages: letterMessages.slice(-40), githubScan: githubScan?.status === 'scanning' ? { ...githubScan, status: 'cancelled' } : githubScan })
+      const { photoDropped } = writeWorkspaceSnapshot({ workspaceMode, cloud, resumeData, selectedTemplateId, resumePresentation, uploadedFileName, uploadedFileSignature, parseMetadata, resumeName, fontColor, fontFamily, globalFontSize, useGlobalTextColor, footerText, assistantMessages: assistantMessages.slice(-40), aiTab, confirmedSections, description, analysis, coverLetter, coverLetterIncluded, letterMessages: letterMessages.slice(-40), githubScan: githubScan?.status === 'scanning' ? { ...githubScan, status: 'cancelled' } : githubScan })
       if (photoDropped && !photoDropNoticeRef.current) {
         photoDropNoticeRef.current = true
         setProfilePhotoError('Your photo is too large to keep after a refresh; it stays for this visit.')
       }
     }, 400)
     return () => window.clearTimeout(timer)
-  }, [aiTab, analysis, assistantMessages, cloud, confirmedSections, coverLetter, coverLetterIncluded, letterMessages, description, githubScan, fontColor, fontFamily, footerText, globalFontSize, parseMetadata, resumeData, resumeName, resumePresentation, selectedTemplateId, uploadedFileName, useGlobalTextColor, workspaceMode])
+  }, [aiTab, analysis, assistantMessages, cloud, confirmedSections, coverLetter, coverLetterIncluded, letterMessages, description, githubScan, fontColor, fontFamily, footerText, globalFontSize, parseMetadata, resumeData, resumeName, resumePresentation, selectedTemplateId, uploadedFileName, uploadedFileSignature, useGlobalTextColor, workspaceMode])
 
   // Undo/redo covers content and formatting from every source (format panel, inline edits, NIMBUS).
   const restoreHistorySnapshot = useCallback(snapshot => {
@@ -1504,6 +1539,7 @@ function MainPage() {
           setResumePresentation(snapshot.resumePresentation || createResumePresentation(snapshot.selectedTemplateId || null))
           setFontFamily(snapshot.resumePresentation?.fontFamily || null)
           setUploadedFileName(snapshot.uploadedFileName || '')
+          setUploadedFileSignature(snapshot.uploadedFileSignature || '')
           setParseMetadata(snapshot.parseMetadata || null)
           setWorkspaceMode(snapshot.workspaceMode || 'extraction-review')
           if (snapshot.workspaceMode === 'editor-ready' && snapshot.selectedTemplateId) navigate('/workspace/editor', { replace: true })
@@ -1593,7 +1629,7 @@ function MainPage() {
   }, [currentUser])
 
   const resetWorkspace = () => {
-    keepAtsBaseline(null)
+    keepScoreBaseline(null)
     setExportReviewOpen(false)
     setWorkspaceMode('initial')
     setResumeData(null)
@@ -1603,6 +1639,7 @@ function MainPage() {
     setResumePresentation(createResumePresentation())
     setProfilePhotoError('')
     setUploadedFileName('')
+    setUploadedFileSignature('')
     setParseMetadata(null)
     setWorkspaceError('')
     setDescription('')
@@ -1723,6 +1760,7 @@ function MainPage() {
     setGithubCompareError('')
     setPendingUploadFile(file)
     setUploadedFileName('')
+    setUploadedFileSignature('')
     setResumeData(null)
     setParseMetadata(null)
     setWorkspaceMode('file-selected')
@@ -1757,7 +1795,20 @@ function MainPage() {
       if (!response.ok || !payload.ok || !payload.resumeData) throw new Error(payload.error || 'Could not extract this resume. Try again.')
       setResumeData(ensureResumeElementIds(payload.resumeData))
       setUploadedFileName(file.name)
-      if (source === 'resume') keepAtsBaseline({ fileName: file.name, scan: scanUploadedResume(payload.resumeData, { metadata: payload.metadata ?? extractedDocument.metadata, fileName: file.name, text: extractedDocument.rawText }) })
+      const fileSignature = `${file.name}|${file.size}|${file.lastModified}`
+      setUploadedFileSignature(fileSignature)
+      if (source === 'resume') {
+        // The score waits for the spelling check; the review page opens straight away.
+        scoringRef.current = fileSignature
+        keepScoreBaseline({ fileName: file.name, fileSignature })
+        const read = { metadata: payload.metadata ?? extractedDocument.metadata, facts: extractedDocument.metadata.facts, text: extractedDocument.rawText }
+        misspelledIn(payload.resumeData).then(misspelled => {
+          // Another file may have been chosen meanwhile.
+          if (scoringRef.current !== fileSignature) return
+          scoringRef.current = ''
+          keepScoreBaseline({ fileName: file.name, fileSignature, report: uploadReport(payload.resumeData, { ...read, misspelled }) })
+        })
+      }
       setParseMetadata(payload.metadata ?? extractedDocument.metadata)
       setResumeName(payload.resumeData.fullName || 'Untitled resume')
       setWorkspaceMode('extraction-review')
@@ -1915,7 +1966,7 @@ function MainPage() {
   // A job fix that needs a fact opens NIMBUS's "Add a bullet from my notes" with the job's question above it.
   const answerJdFixWithNimbus = fix => {
     setAiTab('nimbus')
-    setNimbusLaunch({ featureId: 'bullet-add', note: fix.question, nonce: Date.now() })
+    setNimbusLaunch({ featureId: 'add-notes', note: fix.question, nonce: Date.now() })
     if (!isEditorRoute) navigate('/workspace/editor')
   }
 
@@ -1957,7 +2008,7 @@ function MainPage() {
     if (result.message) structureNoticeTimerRef.current = window.setTimeout(() => setStructureNotice(null), 8000)
     // A removed entry or section is gone, so the panel goes back to the whole resume; a new link keeps the project
     // selected, and a removed part of an entry moves the selection to that entry's title.
-    if (!result.select) { if (action.type !== 'add_link') setSelectedResumeElement(null); return }
+    if (!result.select) { if (action.type !== 'add_link' && action.type !== 'rename_section') setSelectedResumeElement(null); return }
     // Select the new part and put the cursor in the panel's Text box. Typing over a whole placeholder on the page
     // would make the browser delete the placeholder's element along with its link to the field.
     // Timers, not animation frames: they still run when the tab is in the background.
@@ -2020,6 +2071,7 @@ function MainPage() {
     const highlighted = selection?.range ? String(selection.text ?? '').slice(selection.range.start, selection.range.end) : ''
     return {
       resumeData: resumeDataRef.current ?? latest.resumeData,
+      facts: latest.resumePresentation.facts ?? [],
       elements: [...elements.values()].slice(0, 320),
       style: {
         fontFamily: latest.resumePresentation.fontFamily || null,
@@ -2108,14 +2160,9 @@ function MainPage() {
   const cloudRef = useRef(cloud)
   cloudRef.current = cloud
   // Instant features (src/nimbus/localFeatures.js) read the resume, sections, selection and current size and accent.
-  const runLocalNimbus = (feature, answers) => {
+  const runLocalNimbus = feature => {
     const latest = latestEditorStateRef.current
-    return runLocalFeature(feature.id, answers, {
-      resumeData: resumeDataRef.current ?? latest.resumeData,
-      sections: latest.resumePresentation.sections ?? {},
-      selection: selectedResumeElementRef.current,
-      style: { baseSize: latest.globalFontSize ?? null, accent: latest.resumePresentation.accentColor || selectedTemplate?.defaultTheme?.accentColor || null }
-    })
+    return runLocalFeature(feature.id, { resumeData: resumeDataRef.current ?? latest.resumeData, presentation: latest.resumePresentation, template: getResumeTemplate(selectedTemplateIdRef.current) })
   }
   // AI edits are counted per saved resume, so an unsaved one is saved first.
   const nimbusResumeId = async () => {
@@ -2131,15 +2178,40 @@ function MainPage() {
     usageKey: Number.isInteger(cloud?.revision) ? cloud.id : null,
     adapter: {
       snapshot: snapshotEditorState, restore: restoreHistorySnapshot, applyOperations: applyNimbusOps, buildContext: buildNimbusContext, fitToOnePage: fitResumeToOnePage,
-      runLocal: runLocalNimbus, resumeId: nimbusResumeId, onAction: action => { if (action === 'open-letter') openLetter() },
+      runLocal: runLocalNimbus, resumeId: nimbusResumeId, onAction: action => { if (action === 'open-tailor') navigate('/workspace/tailor') },
+      // The role aimed at is saved with the resume and reused.
+      rememberRole: targetRole => setResumePresentation(current => ({ ...current, targetRole })),
       // Changes whenever the resume or its presentation changes, so per-item undo knows about hand edits.
       stateKey: () => stableKey([resumeDataRef.current ?? latestEditorStateRef.current.resumeData, latestEditorStateRef.current.resumePresentation, latestEditorStateRef.current.globalFontSize, latestEditorStateRef.current.fontColor, selectedTemplateIdRef.current]),
       pageCount
     }
   })
   nimbusResetRef.current = nimbus.reset
-  // Free local checks and the strength score (shared/resumeLint.js): no AI, recomputed as the resume changes.
-  const resumeStrength = useMemo(() => scoreResume(resumeData ?? {}), [resumeData])
+  // The Checks list: pages are counted once the template has laid the text out; spelling reports what it underlines.
+  const [canvasPages, setCanvasPages] = useState(null)
+  const [spellingCount, setSpellingCount] = useState(0)
+  useEffect(() => {
+    const timer = window.setTimeout(() => setCanvasPages(document.querySelectorAll('.studio-canvas .resume-page-document .resume-page-frame').length || null), 600)
+    return () => window.clearTimeout(timer)
+  }, [resumeData, resumePresentation, globalFontSize, selectedTemplateId, isEditorPage])
+  const checks = useMemo(() => {
+    const found = resumeData ? resumeChecks(resumeData, { sections: resumePresentation.sections, pages: canvasPages }) : []
+    return spellingCount ? [{ id: 'spelling', title: `${spellingCount} spelling or grammar ${spellingCount === 1 ? 'mistake' : 'mistakes'}`, detail: 'Underlined on the page. Click one to fix it.', impact: 'high', show: 'spelling' }, ...found] : found
+  }, [resumeData, resumePresentation.sections, canvasPages, spellingCount])
+  const showOnPage = path => {
+    const page = '.studio-canvas .resume-page-document'
+    if (path === 'spelling') {
+      const first = [...(globalThis.CSS?.highlights?.get('refile-spelling') ?? [])][0]
+      first?.startContainer.parentElement?.scrollIntoView({ block: 'center', behavior: 'smooth' })
+      return
+    }
+    const element = document.querySelector(`${page} [data-resume-path="${CSS.escape(path)}"]`)
+      ?? document.querySelector(`${page} [data-resume-element-id="section.${CSS.escape(path.split('.')[0])}.heading"]`)
+    if (!element) return
+    element.scrollIntoView({ block: 'center', behavior: 'smooth' })
+    element.classList.add('is-check-shown')
+    window.setTimeout(() => element.classList.remove('is-check-shown'), 1600)
+  }
   const jobMatch = useJobMatch({
     analysis, setAnalysis, draft: description, setDraft: setDescription,
     adapter: {
@@ -2217,13 +2289,13 @@ function MainPage() {
   </div>
 
   const dialogs = <>
-    {exportReviewOpen && draftScan && <div className="export-review-backdrop" role="presentation" onMouseDown={event => { if (event.target === event.currentTarget) setExportReviewOpen(false) }}>
+    {exportReviewOpen && resumeData && <div className="export-review-backdrop" role="presentation" onMouseDown={event => { if (event.target === event.currentTarget) setExportReviewOpen(false) }}>
       <section className="export-review-dialog" role="dialog" aria-modal="true" aria-labelledby="export-review-title">
         <h2 id="export-review-title">Your resume, ready to export</h2>
-        <p>{atsBaseline?.fileName === uploadedFileName && atsBaseline?.scan ? 'This is the latest draft, scored again against the same ATS rules as your uploaded resume.' : 'This is the latest draft and its ATS score.'}</p>
+        <p>{exportBefore ? 'This is the latest draft, scored the same way as the file you uploaded.' : 'This is the latest draft and its score.'}</p>
         <div className="export-review-body">
           <div className="export-review-paper"><ResumeMiniature project={{ templateId: selectedTemplateId, presentation: { ...resumePresentation, style: { fontColor, fontFamily: fontFamily ?? null, globalFontSize: globalFontSize ?? null, useGlobalTextColor: Boolean(useGlobalTextColor), footerText: footerText ?? '' } }, resumeData }} /></div>
-          <AtsScorePanel scan={draftScan} before={exportBefore} title={exportBefore ? (exportBefore.score === draftScan.score ? "ATS score (unchanged)" : "New ATS score") : "ATS score"} showBreakdown={!exportBefore || exportBefore.score !== draftScan.score} defaultOpen />
+          <ScorePanel report={draftScore} before={exportBefore} />
         </div>
         <div className="export-review-formats">
           <button className="btn btn-secondary" type="button" onClick={() => setExportReviewOpen(false)}>Keep editing</button>
@@ -2284,7 +2356,7 @@ function MainPage() {
       {hiddenInputs}
       <TailorWorkspace analysis={analysis} resumeData={resumeData} jobMatch={jobMatch} draft={description} onDraftChange={setDescription}
         onExecuteFix={fix => flashChanges(() => jobMatch.executeFix(fix))} onUndoFix={fix => flashChanges(() => jobMatch.undoFix(fix))} onAnswerFix={answerJdFixWithNimbus}
-        resumeCanvas={resumeCanvas} resumeName={resumeName} templateName={selectedTemplate?.name} onBack={() => navigate('/workspace/editor')} onOpenEditor={() => navigate('/workspace/editor')} onWriteLetter={openLetter} onFindJobs={() => navigate('/jobs')} />
+        resumeCanvas={resumeCanvas} resumeName={resumeName} templateName={selectedTemplate?.name} onBack={() => navigate('/workspace/editor')} onOpenEditor={() => navigate('/workspace/editor')} onWriteLetter={openLetter} onFindJobs={() => navigate('/jobs')} onTailorCopy={currentUser ? tailorOnCopy : null} />
     </div>
     {dialogs}
   </Shell>
@@ -2301,7 +2373,7 @@ function MainPage() {
   </Shell>
 
   if (!isStepPage) return <Shell>
-    <header className="page-header"><div><span className="eyebrow">Workspace</span><h1>Start a resume.</h1></div></header>
+    <header className="page-header"><div><h1>Start a resume.</h1></div></header>
     <div className="workspace-grid setup-mode">
       <section className="resume-canvas panel">
         {hiddenInputs}
@@ -2312,8 +2384,8 @@ function MainPage() {
           <div className="state-actions"><button className="btn btn-secondary" type="button" onClick={() => navigate('/dashboard')}>Back to dashboard</button><button className="btn btn-primary" type="button" onClick={() => navigate('/plan')}>See plans</button></div>
         </div>}
         {isStartRoute && (plan.canCreateResume || !['initial', 'file-selected'].includes(workspaceMode)) && ['initial', 'file-selected', 'builder', 'editor-ready'].includes(workspaceMode) && <ResumeStartOptions onImport={() => uploadInputRef.current?.click()} onFile={selectUploadFile} onCreate={startFromScratch} onImportLinkedIn={() => linkedinUploadInputRef.current?.click()} selectedFile={workspaceMode === 'file-selected' ? pendingUploadFile : null} onRead={readDocument} />}
-        {isStartRoute && workspaceMode === 'extracting' && <div className="flow-loading" aria-live="polite"><div className="flow-loading-card"><DotLottieReact className="flow-loading-animation" src="/loading.lottie" loop autoplay mode="bounce" speed={2} aria-label="Extracting resume data" /><h2>{importSource === 'linkedin' ? 'Reading your LinkedIn profile…' : 'Extracting resume details…'}</h2>{pendingUploadFile && <p className="flow-loading-name">{pendingUploadFile.name}</p>}</div></div>}
-        {isStartRoute && workspaceMode === 'extraction-review' && resumeData && <ResumeExtractionReview resumeData={resumeData} uploadedFileName={uploadedFileName} parseMetadata={parseMetadata} scan={uploadScan} onContinue={() => navigate('/workspace/templates')} onStartOver={resetWorkspace} />}
+        {isStartRoute && workspaceMode === 'extracting' && <div className="flow-loading" aria-live="polite"><div className="flow-loading-card"><DotLottieReact className="flow-loading-animation" src="/loading.lottie" loop autoplay mode="bounce" speed={2} aria-label="Extracting and scoring resume" /><h2>{importSource === 'linkedin' ? 'Reading your LinkedIn profile…' : 'Extracting resume details…'}</h2><p>Scoring your resume…</p>{pendingUploadFile && <p className="flow-loading-name">{pendingUploadFile.name}</p>}</div></div>}
+        {isStartRoute && workspaceMode === 'extraction-review' && resumeData && <ResumeExtractionReview resumeData={resumeData} uploadedFileName={uploadedFileName} parseMetadata={parseMetadata} report={uploadedReport} onContinue={() => navigate('/workspace/templates')} onStartOver={resetWorkspace} />}
         {isStartRoute && workspaceMode === 'error' && <div className="flow-error" role="alert"><span className="flow-error-icon" aria-hidden="true">!</span><h3>We could not import that resume.</h3><p>{workspaceError}</p><div className="state-actions"><button className="btn btn-secondary" onClick={resetWorkspace}>Start over</button><button className="btn btn-primary" onClick={() => uploadInputRef.current?.click()}>Try another file</button></div></div>}
       </section>
     </div>
@@ -2395,24 +2467,10 @@ function MainPage() {
   const nimbusContext = {
     resumeData: resumeData ?? {},
     selection: selectedResumeElement,
+    targetRole: resumePresentation.targetRole ?? '',
     job: analysis?.jd ? { title: analysis.jd.title ?? '', company: analysis.jd.company ?? '' } : null,
     sections: resumePresentation.sections ?? {}
   }
-  // "For you": what the editor's checks found (no AI), most important first, then a few everyday features.
-  const nimbusSuggested = [...new Set([
-    ...resumeStrength.findings.map(finding => featureForFinding(finding.id)).filter(Boolean),
-    ...(analysis?.jd ? ['tailor', 'skills-job'] : []),
-    'spelling', 'summary-rewrite', 'bullets-entry', 'spacing', 'fit-page', 'review'
-  ])]
-  // What is selected on the page decides what comes first.
-  const selectedPath = String(selectedResumeElement?.path ?? '')
-  const nimbusForSelection = /^(experience|projects)\.\d+\.bullets\.\d+$/.test(selectedPath) ? ['bullet-rewrite', 'bullet-number', 'spelling']
-    : selectedPath === 'summary' ? ['summary-rewrite', 'summary-shorten', 'summary-role', 'spelling']
-      : selectedPath === 'headline' ? ['headline-write', 'spelling']
-        : /^skills/.test(selectedPath) ? ['skills-group', 'skills-add', 'skills-dedupe']
-          : /^(experience|projects|education)\.\d+\./.test(selectedPath) ? ['bullets-entry', 'spelling', 'entry-remove']
-            : selectedResumeElement?.id ? ['spelling', 'reset-format'] : []
-  const nimbusTypedIdeas = (question, answers) => question.suggestFrom === 'sectionNames' ? SECTION_NAME_IDEAS[answers.section] ?? [] : []
   const assistantEditor = <NimbusChat
     inputRef={assistantInputRef}
     turns={assistantMessages}
@@ -2425,13 +2483,11 @@ function MainPage() {
     pro={plan.pro}
     onUpgrade={() => navigate('/plan')}
     features={RESUME_FEATURES}
-    categories={RESUME_CATEGORIES}
     featureContext={nimbusContext}
-    suggested={nimbusSuggested}
-    selectionFeatures={nimbusForSelection}
-    typedSuggestions={nimbusTypedIdeas}
     launch={nimbusLaunch}
     documentNoun="resume"
+    checks={checks}
+    onShowCheck={showOnPage}
   />
   const aiRail = <AiRail
     nimbus={assistantEditor}
@@ -2486,6 +2542,7 @@ function MainPage() {
       {topBar}
       {hiddenInputs}
       <EditorShell left={aiRail} centre={resumeCanvas} right={formatPanel} leftLabel="AI tools" rightLabel="Format" />
+      <SpellingLayer root=".studio-canvas" resumeData={resumeData} onFix={handleManualResumeEdit} onCount={setSpellingCount} />
     </div>
     {dialogs}
   </Shell>

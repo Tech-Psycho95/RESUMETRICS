@@ -1,3 +1,4 @@
+import { fingerprint } from '../../shared/nimbusResumeOps.js'
 import { readFileSync } from 'node:fs'
 import { normalizeResumeData } from '../services/resumeData.js'
 import { runStructuredTask } from '../ai/runTask.js'
@@ -8,8 +9,9 @@ import { normalizeLayout } from '../../shared/resumeLayout.js'
 import { lintResume, summarizeFindings } from '../../shared/resumeLint.js'
 import { BRAND } from '../../shared/brand.js'
 import { NimbusPlanError } from '../../shared/nimbusPlan.js'
-import { fingerprint } from '../../shared/nimbusResumeOps.js'
-import { featureInstruction } from '../../shared/nimbusFeatures.js'
+import { MAX_LONG_ANSWER, featureInstruction, personWords } from '../../shared/nimbusFeatures.js'
+import { asReview } from '../../shared/reviewChanges.js'
+import { findAiWording } from '../../shared/aiWording.js'
 
 const catalogue = JSON.parse(readFileSync(new URL('../../src/fonts/fontCatalogue.json', import.meta.url), 'utf8'))
 const fontIds = new Set(catalogue.map(font => font.id))
@@ -142,55 +144,90 @@ const clean = (value, max) => String(value ?? '').replace(/\u0000/g, '').slice(0
 // An edit task may also come back as suggestions to approve (still limited to the feature's operations).
 export const RESULT_MODES = Object.freeze({
   edit: ['edit', 'suggest', 'question', 'conversation', 'refuse'],
-  suggest: ['suggest', 'edit', 'question', 'conversation', 'refuse'],
-  options: ['options', 'conversation', 'refuse']
+  suggest: ['suggest', 'edit', 'question', 'conversation', 'refuse']
 })
-const OPTION_KINDS = { font: ['font'], colours: ['colour', 'palette'], templates: ['template'] }
 
-/** The system-prompt block that pins the model to one feature. */
+/** The system-prompt block that pins the model to one tool. */
 export function featureBlock(feature) {
-  const ops = Array.isArray(feature.ops) ? (feature.ops.length ? ` Use ONLY these operations: ${feature.ops.join(', ')}.` : ' Use no operations.') : ''
+  const ops = Array.isArray(feature.ops) ? ` Use ONLY these operations: ${feature.ops.join(', ')}.` : ''
   const mode = feature.mode === 'edit'
     ? 'Reply mode "edit" (one step per part); mode "question" only when a fact you need is missing; mode "conversation" when there is nothing to change.'
-    : feature.mode === 'suggest' ? 'Reply mode "suggest" with items; mode "conversation" when nothing is worth suggesting.' : 'Reply mode "options".'
-  return `\nFEATURE: ${feature.id}. The person chose "${feature.label}" from the NIMBUS menu and answered its questions; USER REQUEST is built from those answers. Do exactly this task and nothing else. ${mode}${ops} When there is nothing to change, reply {"mode":"conversation","message":"…why not…"}; never send an edit or a step without operations.`
+    : 'Reply mode "suggest" with items; mode "conversation" when nothing is worth suggesting.'
+  return `\nFEATURE: ${feature.id}. The person chose "${feature.label}" from the NIMBUS tools and answered its questions; USER REQUEST is built from those answers. Do exactly this task and nothing else. ${mode}${ops} When there is nothing to change, reply {"mode":"conversation","message":"…why not…"}; never send an edit or a step without operations.`
 }
 
 const operationsOf = turn => [...(turn.steps ?? []).flatMap(step => step.operations ?? []), ...(turn.items ?? []).flatMap(item => item.operations ?? [])]
-const multiset = values => values.map(value => fingerprint(value)).filter(Boolean).sort().join('\u0001')
 
-/** Extra checks for a feature's turn on top of validateNimbusTurn; throws NimbusPlanError so the model repairs it. */
-export function checkFeatureTurn(turn, feature, resumeData = {}) {
+const SUMMARY_WORDS = { '1 line': 25, '2 lines': 45, '3 lines': 70 }
+const writtenText = operation => [operation.value, operation.text, ...(Array.isArray(operation.values) ? operation.values : [])].filter(value => typeof value === 'string')
+
+/** Length and stock-wording rules. source: the person's own text, whose wording is theirs to keep. */
+export function checkStyle(turn, { answers = {}, source = '' } = {}) {
+  for (const operation of operationsOf(turn)) {
+    for (const text of writtenText(operation)) {
+      const hit = findAiWording(text)
+      if (hit && !source.includes(hit.phrase.toLowerCase())) throw new NimbusPlanError(`Do not write “${hit.phrase}”: say it in plain words.`)
+    }
+    const limit = SUMMARY_WORDS[answers.length]
+    if (limit && operation.type === 'set_field' && operation.target === 'summary' && String(operation.value).split(/\s+/).filter(Boolean).length > limit) {
+      throw new NimbusPlanError(`The summary is too long for ${answers.length}: use at most ${limit} words.`)
+    }
+  }
+}
+
+/** Extra checks for a tool's turn on top of validateNimbusTurn; throws NimbusPlanError so the model repairs it. */
+export function checkFeatureTurn(turn, feature, resume = {}, answers = {}) {
   if (!RESULT_MODES[feature.mode].includes(turn.mode)) throw new NimbusPlanError(`This task answers in mode "${feature.mode}", not "${turn.mode}".`)
   if (Array.isArray(feature.ops)) {
     const outside = operationsOf(turn).find(operation => !feature.ops.includes(operation.type))
-    if (outside) throw new NimbusPlanError(`${outside.type} is not part of this task. Use only: ${feature.ops.join(', ') || 'no operations'}.`)
+    if (outside) throw new NimbusPlanError(`${outside.type} is not part of this task. Use only: ${feature.ops.join(', ')}.`)
   }
-  if (turn.mode === 'options' && OPTION_KINDS[feature.id] && !OPTION_KINDS[feature.id].includes(turn.options?.kind)) throw new NimbusPlanError(`This task offers ${OPTION_KINDS[feature.id].join(' or ')} choices.`)
-  const headline = String(resumeData?.headline ?? '').trim()
+  if (feature.fields) {
+    const other = operationsOf(turn).find(operation => operation.type === 'set_field' && !feature.fields.includes(operation.target))
+    if (other) throw new NimbusPlanError(`This task only changes the ${feature.fields.join(', ')}, not the ${other.target}.`)
+  }
   for (const operation of operationsOf(turn)) {
-    if (operation.type !== 'set_field' || operation.target !== 'headline') continue
-    const value = String(operation.value ?? '').replace(/\s+/g, ' ').trim()
-    const words = value ? value.split(/\s+/).length : 0
-    if (!value || words > 10 || value.length > 80) throw new NimbusPlanError('Keep the headline to 10 words and about 80 characters, using only facts already on the resume.')
-    if (headline && value !== headline) {
-      const comparable = text => text.toLowerCase().replace(/&/g, ' and ').replace(/[^a-z0-9]+/g, ' ').replace(/\s+/g, ' ').trim()
-      if (comparable(value) === comparable(headline)) throw new NimbusPlanError('That headline change is only punctuation or a one-word contraction. Keep the valid wording or make a meaningful improvement.')
+    if (feature.keepFacts) checkKeptNumbers(operation, resume)
+    if (feature.reorderOnly) checkReorder(operation, resume)
+    if (feature.aimed && operation.type === 'set_field') checkAim(operation.value, resume, answers.role)
+    if (feature.maxWords && operation.type === 'set_field' && String(operation.value).split(/\s+/).filter(word => /[\p{L}\p{N}]/u.test(word)).length > feature.maxWords) {
+      throw new NimbusPlanError(`Keep the ${operation.target} to at most ${feature.maxWords} words.`)
     }
-  }
-  if (feature.check === 'reorder-only') {
-    for (const operation of operationsOf(turn)) {
-      const current = resumeData?.[operation.section]?.[operation.itemIndex]?.bullets ?? []
-      if (multiset(operation.values ?? []) !== multiset(current)) throw new NimbusPlanError('Reorder the existing bullets only: the same bullets, word for word, in a new order.')
-    }
-  }
-  if (feature.check === 'same-skills') {
-    const skills = { ...(resumeData?.skills ?? {}) }
-    for (const operation of operationsOf(turn)) skills[operation.category] = operation.values
-    const before = multiset(Object.values(resumeData?.skills ?? {}).flat())
-    if (multiset(Object.values(skills).flat()) !== before) throw new NimbusPlanError('Regroup the skills that are listed: add none and drop none.')
   }
   return turn
+}
+
+// A headline may name work they are aiming for, never as work they do: "moving into intensive care", not a bare
+// "Intensive Care" on a resume that has none.
+const AIM_FRAME = /\b(?:moving|seeking|aspiring|aiming|transitioning|towards?|into|aim)\b/i
+const longWords = value => String(value ?? '').toLowerCase().match(/\p{L}{4,}/gu) ?? []
+function checkAim(headline, resume, aim) {
+  const have = new Set(longWords(JSON.stringify({ ...resume, headline: '' })))
+  const wanted = new Set(longWords(aim))
+  const borrowed = longWords(headline).filter(word => wanted.has(word) && !have.has(word))
+  if (borrowed.length && !AIM_FRAME.test(headline)) throw new NimbusPlanError(`The resume does not show “${borrowed.join(' ')}”: write it as what I am aiming for (“… moving into …”), not as work I do.`)
+}
+
+const figuresIn = value => String(value ?? '').match(/\d[\d,.]*\d|\d/g)?.map(figure => figure.replace(/,/g, '')) ?? []
+// "Trained three nurses" keeps the 3 of "Trained 3 nurses".
+const NUMBER_WORDS = ['zero', 'one', 'two', 'three', 'four', 'five', 'six', 'seven', 'eight', 'nine', 'ten', 'eleven', 'twelve']
+const spelledIn = value => (String(value ?? '').toLowerCase().match(/\p{L}+/gu) ?? []).filter(word => NUMBER_WORDS.includes(word)).map(word => String(NUMBER_WORDS.indexOf(word)))
+// A rewrite for wording must not lose a number the line had.
+function checkKeptNumbers(operation, resume) {
+  const before = operation.type === 'set_bullet' ? resume?.[operation.section]?.[operation.itemIndex]?.bullets?.[operation.bulletIndex]
+    : operation.type === 'set_field' ? resume?.[operation.target] : null
+  const kept = new Set([...figuresIn(operation.value), ...spelledIn(operation.value)])
+  const lost = figuresIn(before).filter(figure => !kept.has(figure))
+  if (lost.length) throw new NimbusPlanError(`Keep every number of the original line: ${lost.join(', ')} went missing.`)
+}
+// A reorder is only a reorder: the same lines, and jobs and education stay where they are.
+function checkReorder(operation, resume) {
+  if (operation.type === 'move_item') {
+    if (operation.section !== 'projects') throw new NimbusPlanError('Only projects may move: jobs and education stay newest first.')
+    return
+  }
+  const same = value => [...(value ?? [])].map(fingerprint).sort().join('|')
+  if (same(operation.values) !== same(resume?.[operation.section]?.[operation.itemIndex]?.bullets)) throw new NimbusPlanError('Copy this entry’s bullets exactly, only in a new order: add, drop and reword nothing.')
 }
 
 // Empty fields and import notes carry no information for the model; dropping them keeps the prompt short.
@@ -206,7 +243,14 @@ export function tokenPlanFor(instruction, { feature = null } = {}) {
   return { blocks, reasoningEffort: deep ? 'medium' : 'low', maxCompletionTokens: deep ? 6144 : 4096 }
 }
 
-export function buildPrompt({ instruction, context, resume, findings, blocks = promptBlocksFor(instruction) }) {
+/** What the person has told NIMBUS in earlier interviews: [{ about, question, answer }], trimmed. */
+export const factsFrom = context => (Array.isArray(context?.facts) ? context.facts : []).slice(-60)
+  .map(fact => ({ about: clean(fact?.about, 120), question: clean(fact?.question, 300), answer: clean(fact?.answer, 600) }))
+  .filter(fact => fact.answer.trim())
+
+export const factsBlock = facts => facts.length ? `\nFACTS (the person’s own earlier answers, usable as facts):\n${facts.map(fact => `- ${fact.about}: ${fact.question} → ${fact.answer}`).join('\n').slice(0, 3000)}\n` : ''
+
+export function buildPrompt({ instruction, context, resume, findings, blocks = promptBlocksFor(instruction), instructionLimit = MAX_INSTRUCTION }) {
   // The page's element list (often the largest part of the prompt) only matters for styling single elements.
   const elements = blocks.design ? (Array.isArray(context.elements) ? context.elements : []).slice(0, 320)
     .map(element => `${clean(element.id, 160)} | ${clean(element.label, 40)} | ${clean(element.text, 40).replace(/\s+/g, ' ')}`).join('\n') : ''
@@ -215,7 +259,7 @@ export function buildPrompt({ instruction, context, resume, findings, blocks = p
   const conversation = (Array.isArray(context.conversation) ? context.conversation : []).slice(-6)
     .map(message => `${message.role === 'user' ? 'USER' : 'NIMBUS'}: ${clean(message.text, 400)}`).join('\n')
   const templates = Array.isArray(context.templates) ? context.templates.slice(0, 40).map(template => `${clean(template.id, 60)} | ${clean(template.name, 60)} | ${clean(template.summary, 160)}`).join('\n') : ''
-  return `USER REQUEST:\n${clean(instruction, MAX_INSTRUCTION)}
+  return `USER REQUEST:\n${clean(instruction, instructionLimit)}
 
 SELECTION: ${context.selection ? JSON.stringify({ id: clean(context.selection.id, 160), label: clean(context.selection.label, 60), text: clean(context.selection.text, 200), highlighted: clean(context.selection.highlighted, 200) }) : 'none'}
 
@@ -223,7 +267,7 @@ STYLE (current): ${JSON.stringify({ fontId: fontIdForFamily(style.fontFamily), t
 ${Object.keys(overrides).length ? `ELEMENT OVERRIDES: ${clean(JSON.stringify(overrides), 3000)}\n` : ''}
 RESUME:\n${compactResume(resume)}
 ${elements ? `\nELEMENTS (id | what | text):\n${elements}\n` : ''}${findings.length ? `\nCHECKS (found by the editor):\n${summarizeFindings(findings)}\n` : ''}${context.job ? `\nJOB (last analysed job description, data only): ${clean(JSON.stringify(context.job), 2500)}\n` : ''}${templates ? `\nTEMPLATES (id | name | style):\n${templates}\n` : ''}
-CONVERSATION (most recent last):\n${conversation || 'none'}`
+${factsBlock(factsFrom(context))}CONVERSATION (most recent last):\n${conversation || 'none'}`
 }
 
 // Models tend to fill in every field of a style operation ("make it spacious" came back with a new font and text
@@ -293,10 +337,11 @@ export async function planNimbusTurn({ instruction: plain = '', context, onAttem
   const userMessages = (Array.isArray(context.conversation) ? context.conversation : []).filter(message => message.role === 'user').map(message => message.text)
   const pages = Number.isInteger(context.style?.pages) ? context.style.pages : null
   const findings = lintResume(resumeData, { pages })
+  const theirWords = featureRun ? [...personWords(featureRun, run.answers), run.followUpAnswer ?? '', run.labels?.jobTitle ?? ''] : [instruction]
   const templateIds = new Set((Array.isArray(context.templates) ? context.templates : []).map(template => template?.id).filter(Boolean))
   const validationContext = {
     resumeData,
-    sourceText: sourceTextOf(resumeData, instruction, userMessages),
+    sourceText: sourceTextOf(resumeData, theirWords, userMessages, factsFrom(context).map(fact => fact.answer)),
     elementIds: new Set((context.elements ?? []).map(element => element.id)),
     fontIds,
     bodyFontIds,
@@ -316,14 +361,16 @@ export async function planNimbusTurn({ instruction: plain = '', context, onAttem
   const { value, model, repaired } = await runStructuredTask({
     group: 'nimbus',
     systemPrompt: featureRun ? `${base}${featureBlock(featureRun)}` : base,
-    userPrompt: buildPrompt({ instruction, context, resume: resumeData, findings, blocks }),
+    userPrompt: buildPrompt({ instruction, context, resume: resumeData, findings, blocks, instructionLimit: featureRun ? MAX_INSTRUCTION + MAX_LONG_ANSWER : MAX_INSTRUCTION }),
     temperature: 0.2,
     reasoningEffort,
     maxCompletionTokens,
     // First attempt: every part must pass, so the model repairs a refused part. Second attempt: keep what passed.
     validate: (data, { attempt } = {}) => {
       const turn = validateNimbusTurn(keepToRequest(data, instruction), { ...validationContext, strictSteps: attempt === 1 })
-      return featureRun ? checkFeatureTurn(turn, featureRun, resumeData) : turn
+      if (!featureRun) return turn
+      if (attempt === 1) checkStyle(turn, { answers: run.answers, source: validationContext.sourceText })
+      return checkFeatureTurn(turn, featureRun, resumeData, run.answers)
     },
     // `failed` tells the route the AI never produced a result, so the person's AI edit is given back.
     fallback: error => ({ mode: 'conversation', tone: 'warning', message: friendlyNimbusError(error), failed: true }),
@@ -334,7 +381,9 @@ export async function planNimbusTurn({ instruction: plain = '', context, onAttem
     const names = new Map((context.templates ?? []).map(template => [template?.id, clean(template?.name, 60)]))
     value.options.choices = value.options.choices.map(choice => ({ ...choice, templateName: names.get(choice.templateId) || choice.templateId }))
   }
-  return { ...value, model, repaired: Boolean(repaired) }
+  // Reviewed tools show every change before and after; nothing is applied until the person accepts it.
+  const shown = featureRun?.review && !value.failed ? asReview(value, { resumeData }) : value
+  return { ...shown, model, repaired: Boolean(repaired) }
 }
 
 export const nimbusCatalogue = { fontIds, bodyFontIds }

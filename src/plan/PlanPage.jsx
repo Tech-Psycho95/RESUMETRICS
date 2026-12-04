@@ -1,32 +1,32 @@
 import { useEffect, useState } from 'react'
 import { usePlan } from '../context/PlanContext.jsx'
 import { useAuth } from '../context/AuthContext.jsx'
-import { AI_EDITS_PER_RESUME, COUNTED_DELETE_PERCENT, FREE_RESUME_LIMIT, PRICES, YEARLY_SAVING_PERCENT, formatRupees } from '../../shared/plans.js'
-import NimbusPlanVisual, { FEATURE_GROUPS } from './NimbusPlanVisual.jsx'
+import { AI_EDITS_PER_RESUME, COUNTED_DELETE_PERCENT, FREE_RESUME_LIMIT, INTERVIEWS_PER_MONTH, PRICES, YEARLY_SAVING_PERCENT, formatRupees } from '../../shared/plans.js'
+import NimbusPlanVisual from './NimbusPlanVisual.jsx'
 import './plan.css'
 
 const Check = () => <svg className="plan-check" viewBox="0 0 20 20" aria-hidden="true"><path d="m5 10.5 3.2 3.2L15 6.8" /></svg>
 const Dash = () => <svg className="plan-dash" viewBox="0 0 20 20" aria-hidden="true"><path d="M6 10h8" /></svg>
 
-const [INSTANT, SINGLE, WHOLE] = FEATURE_GROUPS
-const FREE_FEATURES = [`${FREE_RESUME_LIMIT} resumes`, 'Every template', `${INSTANT.count} Instant NIMBUS features, unlimited`, `${AI_EDITS_PER_RESUME.free} NIMBUS AI edits per resume`, 'Cover letters', 'GitHub evidence check', 'PDF, Word and text export']
-const PRO_FEATURES = ['Unlimited resumes', `${AI_EDITS_PER_RESUME.pro} NIMBUS AI edits per resume`, `All ${INSTANT.count + SINGLE.count + WHOLE.count} focused NIMBUS features, including job tailoring and one-page cuts`, 'Job tailoring: match score and one-click fixes', 'Job tracker: openings from LinkedIn, Naukri, Indeed and more', 'Every opening ranked against your resume', 'Application board from saved to offer']
+const FREE_FEATURES = [`${FREE_RESUME_LIMIT} resumes`, 'Every template', 'Checks and spelling, unlimited', `${AI_EDITS_PER_RESUME.free} NIMBUS AI edits per resume`, 'ATS Adjustment, Fix my English, summary and bullets', 'Cover letters', 'GitHub evidence check', `${INTERVIEWS_PER_MONTH.free} quick mock interview a month`, 'PDF, Word and text export']
+const PRO_FEATURES = ['Unlimited resumes', `${AI_EDITS_PER_RESUME.pro} NIMBUS AI edits per resume`, 'Tailor to a job, with before and after', 'Reorder results: outcomes lead your bullets', `${INTERVIEWS_PER_MONTH.pro} mock interviews a month, scored answer by answer`, 'A cover letter written for the job', 'Job tracker: openings from LinkedIn, Naukri, Indeed and more', 'Every opening ranked against your resume', 'Application board from saved to offer']
 const LIFETIME_FEATURES = ['Everything in Pro, for good', 'One payment, no renewals', 'Every Pro feature we add later']
 
 const COMPARE = [
   ['Resumes', `${FREE_RESUME_LIMIT}`, 'Unlimited'],
   ['Templates, formatting and export', true, true],
   ['NIMBUS AI edits per resume (its cover letter shares them)', `${AI_EDITS_PER_RESUME.free}`, `${AI_EDITS_PER_RESUME.pro}`],
-  [`Instant NIMBUS features (${INSTANT.count}: spacing, dates, sections, size…), no AI`, 'Unlimited', 'Unlimited'],
-  [`NIMBUS AI single edits (${SINGLE.count}: a summary, a bullet, a paragraph, spelling…)`, true, true],
-  [`Whole-document NIMBUS (${WHOLE.count}: tailor, one-page cuts, every bullet, whole-resume spelling)`, false, true],
-  ['Cover letter AI, one paragraph at a time', true, true],
-  ['Cover letter AI, the whole letter in one go', false, true],
+  ['Checks, spelling and page fitting', 'Unlimited', 'Unlimited'],
+  ['ATS Adjustment, Fix my English, headline, summary, improve a role', true, true],
+  ['Reorder results', false, true],
+  ['Every bullet at once, cuts to one page', false, true],
+  ['Cover letter: rewrite or add a paragraph', true, true],
+  ['Cover letter: write or rewrite the whole letter', false, true],
   ['NIMBUS requests per day (safety cap)', '20', '150'],
-  ['Resume strength score', true, true],
   ['Cover letters', true, true],
   ['GitHub evidence check', true, true],
-  ['Job tailoring (JD match and fixes)', false, true],
+  ['Mock interviews a month', `${INTERVIEWS_PER_MONTH.free} quick`, `${INTERVIEWS_PER_MONTH.pro}`],
+  ['Tailor to a job', false, true],
   ['Job tracker with live openings', false, true],
   ['Application board', false, true]
 ]
@@ -35,7 +35,7 @@ const FAQ = [
   ['What counts as one of my free resumes?', `Every resume you create or duplicate takes one of the ${FREE_RESUME_LIMIT} free slots. If you delete a resume that was less than ${COUNTED_DELETE_PERCENT}% complete you get the slot back; a resume that was ${COUNTED_DELETE_PERCENT}% or more complete keeps counting, so the free plan can’t be used to make endless finished resumes.`],
   ['Can I switch between monthly and yearly?', `Yes. Yearly costs ₹${formatRupees(PRICES.yearly)}, about ₹${formatRupees(Math.round(PRICES.yearly / 12))} a month, which saves ${YEARLY_SAVING_PERCENT}% against paying monthly.`],
   ['Is Lifetime really a single payment?', `Yes. ₹${formatRupees(PRICES.lifetime)} once and Pro stays on your account with no renewals, including features added later.`],
-  ['What counts as a NIMBUS AI edit?', `One AI feature run that changes something: rewriting your summary, strengthening a role’s bullets, writing a paragraph of your letter. Answering NIMBUS’s questions, applying its suggestions and undoing don’t count, and a run that fails is given back. Instant features (spacing, dates, sections, text size and more) never use AI edits. Free gives each resume ${AI_EDITS_PER_RESUME.free}; Pro gives each ${AI_EDITS_PER_RESUME.pro}, and its cover letter shares the same count.`],
+  ['What counts as a NIMBUS AI edit?', `One NIMBUS run that comes back with a result, such as a summary or a set of improved bullets. Answering its questions, accepting its changes and undoing don’t count, and a run that fails is given back. Checks, spelling and page fitting never use AI. Free gives each resume ${AI_EDITS_PER_RESUME.free}; Pro gives each ${AI_EDITS_PER_RESUME.pro}, and its cover letter shares the same count.`],
   ['Do prices include GST?', 'Yes. The price you see is the price you pay.']
 ]
 
@@ -55,7 +55,6 @@ export default function PlanPage() {
 
   return <div className="plan-page">
     <header className="plan-head">
-      <span className="plan-pill"><i aria-hidden="true" />Plans and pricing</span>
       <h1>Build for free. Go Pro for the job hunt.</h1>
       <p>Start with {FREE_RESUME_LIMIT} free resumes. Pro adds job tailoring and a job tracker that finds openings matched to your resume. Prices in rupees, GST included.</p>
       {!loading && <div className="plan-status" role="status">
@@ -78,7 +77,6 @@ export default function PlanPage() {
       </article>
 
       <article className="plan-card is-pro" aria-labelledby="plan-pro">
-        <span className="plan-ribbon">Most popular</span>
         <div className="plan-card-top">
           <div className="plan-card-title">
             <h2 id="plan-pro">Pro</h2>
@@ -103,7 +101,6 @@ export default function PlanPage() {
           <h2 id="plan-lifetime">Lifetime</h2>
           <p className="plan-tagline">Pay once, keep Pro</p>
           <p className="plan-price"><span className="plan-currency">₹</span><strong>{formatRupees(PRICES.lifetime)}</strong><span className="plan-per">once</span></p>
-          <p className="plan-note">About two years of yearly Pro</p>
         </div>
         <button type="button" className="plan-cta is-light" disabled={currentTerm === 'lifetime'} onClick={() => choose('Lifetime')}>{currentTerm === 'lifetime' ? 'Your plan' : 'Get Lifetime'}</button>
         <ul className="plan-features">{LIFETIME_FEATURES.map(item => <li key={item}><Check />{item}</li>)}</ul>

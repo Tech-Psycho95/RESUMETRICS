@@ -2,6 +2,7 @@ import { createHash } from 'node:crypto'
 import { env } from '../config/env.js'
 import { extractStructuredResumeData } from './resumeAI.js'
 import { extractResumeDataFallback } from './resumeFallback.js'
+import { checkExtraction } from './extractionCheck.js'
 import { attachDocumentLinks, classifyResumeData, createEmptyResumeData, normalizeResumeData } from './resumeData.js'
 
 export const MAX_DOCUMENT_CHARACTERS = 900_000
@@ -92,10 +93,18 @@ function repeatedPageChrome(pages) {
   }
 }
 
-function removeRepeatedPageChrome(page, chrome) {
+// Only repeats are removed. The first appearance stays: a running header often holds the only name and email.
+function removeRepeatedPageChrome(page, chrome, seen) {
   const lines = page.text.split('\n').map(line => line.trim()).filter(Boolean)
-  if (chrome.headers.has(edgeLineKey(lines[0]))) lines.shift()
-  if (chrome.footers.has(edgeLineKey(lines.at(-1)))) lines.pop()
+  const repeated = (set, line) => {
+    const key = edgeLineKey(line)
+    if (!set.has(key)) return false
+    if (seen.has(key)) return true
+    seen.add(key)
+    return false
+  }
+  if (repeated(chrome.headers, lines[0])) lines.shift()
+  if (repeated(chrome.footers, lines.at(-1))) lines.pop()
   return cleanText(lines.join('\n'))
 }
 
@@ -148,6 +157,7 @@ function chunkPageText(text, maxCharacters) {
 // Only a document longer than the limit is split, and only at page or paragraph boundaries.
 export function buildResumeExtractionChunks(document, maxCharacters = MAX_EXTRACTION_CHUNK_CHARACTERS) {
   const chrome = repeatedPageChrome(document.pages)
+  const seen = new Set()
   const chunks = []
   let current = null
 
@@ -157,7 +167,7 @@ export function buildResumeExtractionChunks(document, maxCharacters = MAX_EXTRAC
   }
 
   for (const page of document.pages) {
-    const pageText = removeRepeatedPageChrome(page, chrome)
+    const pageText = removeRepeatedPageChrome(page, chrome, seen)
     if (!pageText) continue
     const labelled = document.pages.length > 1 ? `[Page ${page.pageNumber}]\n${pageText}` : pageText
     if (labelled.length > maxCharacters) {
@@ -358,10 +368,13 @@ export async function extractCompleteResumeDocument(sourceDocument) {
     throw failedChunks[0]?.cause ?? new Error('The AI could not extract resume details from this document.')
   }
 
-  const resumeData = withDocumentLinks(mergePartialResumeData(partials), document.links)
+  const { resumeData, check } = checkExtraction(withDocumentLinks(mergePartialResumeData(partials), document.links), document.rawText)
+  const extractionMethod = failedChunks.length ? 'ai-partial' : 'ai'
   const metadata = createMetadata(document, { chunks, successfulChunks, failedChunks, extractionMethod: 'ai' })
   metadata.extractedSections = getExtractedSections(resumeData)
-  const result = { resumeData, metadata, extractionMethod: failedChunks.length ? 'ai-partial' : 'ai' }
+  metadata.extractionMethod = extractionMethod
+  metadata.check = check
+  const result = { resumeData, metadata, extractionMethod }
   // Only complete reads are remembered, so a partial result is retried on the next upload.
   if (!failedChunks.length) {
     extractionCache.set(cacheKey, structuredClone(result))
@@ -382,5 +395,6 @@ export function extractSourceFallbackDocument(sourceDocument) {
     extraWarnings: ['Full AI parsing did not complete, so this draft must be reviewed before use.']
   })
   metadata.extractedSections = getExtractedSections(resumeData)
+  metadata.extractionMethod = 'source-fallback'
   return { resumeData, metadata, extractionMethod: 'source-fallback' }
 }

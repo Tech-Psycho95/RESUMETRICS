@@ -89,7 +89,7 @@ export default function HrPlan() {
   const mark = value => value === true ? <span className="hr-yes"><Icon name="check" /><span className="hr-visually-hidden">Included</span></span> : value
 
   return <div className="hr-page">
-    <PageHeader eyebrow="Plan & billing" title={pro ? 'You’re on Hiring Pro' : 'Free plan'} lede={pro ? 'Create as many job openings as you need.' : `Free includes ${HR_FREE_OPENING_LIMIT} job openings. Hiring Pro removes the limit.`} />
+    <PageHeader title={pro ? 'You’re on Hiring Pro' : 'Free plan'} lede={pro ? 'Create as many job openings as you need.' : `Free includes ${HR_FREE_OPENING_LIMIT} job openings. Hiring Pro removes the limit.`} />
 
     {location.state?.limitReached && !pro && <p className="hr-alert hr-alert--info" role="status">You’ve used both free job openings. Upgrade to Hiring Pro to create more.</p>}
 

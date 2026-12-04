@@ -18,7 +18,7 @@ function GoogleMark() {
   </svg>
 }
 
-// Decorative stack of CV sheets, drawn on the full-screen blue backdrop: the front sheet writes itself line by line while evidence chips float in.
+// Decorative stack of CV sheets, drawn on the full-screen blue backdrop: the front sheet writes itself line by line.
 function ResumeShowcaseArt() {
   return <div className="login-art" aria-hidden="true">
     <div className="login-sheet login-sheet--back" />
@@ -34,9 +34,6 @@ function ResumeShowcaseArt() {
       <i className="login-sheet-line" style={{ '--w': '88%', '--d': '1s' }} />
       <span className="login-sheet-tags"><i /><i /><i /></span>
     </div>
-    <span className="login-chip login-chip--verified"><svg viewBox="0 0 24 24"><path d="m5 12.5 4.2 4.2L19 7" /></svg>Verified with GitHub</span>
-    <span className="login-chip login-chip--match"><b>92%</b>Role match</span>
-    <span className="login-chip login-chip--ats">ATS-ready</span>
   </div>
 }
 

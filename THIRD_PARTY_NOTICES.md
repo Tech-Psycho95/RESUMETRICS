@@ -13,6 +13,32 @@ Their layouts, names and descriptions are recreated for the Resumetrics editor i
 Reactive Resume is distributed under the MIT License. The copyright and license
 text is preserved in `licenses/REACTIVE_RESUME_MIT.txt`.
 
+## Harper
+
+Spelling and grammar underlines in the editor use `harper.js` 3.2.0 from
+https://github.com/Automattic/harper, released under the Apache License 2.0
+(`licenses/HARPER_APACHE_2.0.txt`).
+
+## tech-resume and Resume-Matcher (writing rules)
+
+The check for stock, machine-sounding wording (`shared/aiWording.js`) draws its word list from
+https://github.com/mzupan/tech-resume (`scripts/lint.py`, MIT License,
+`licenses/TECH_RESUME_MIT.txt`) and https://github.com/srbhr/Resume-Matcher (Apache License 2.0; the
+license text is the same as `licenses/HARPER_APACHE_2.0.txt`). The lists were shortened and rewritten
+in JavaScript.
+
+## tech-resume (cover letter shape)
+
+The length and shape of cover letters (180 to 300 words, one story, a plain next step) follow
+https://github.com/mzupan/tech-resume (`references/cover-letter.md`, MIT License,
+`licenses/TECH_RESUME_MIT.txt`).
+
+## Mock interview approach
+
+The question engine (`server/interview/questionEngine.js`) takes two ideas, no code: planning every
+question before the interview from https://github.com/KeentGG/OpenInterview (Apache License 2.0), and tying
+each question to its source line from https://github.com/weiyu1029/Interview_Thread_AI (MIT License).
+
 ## Simple Icons
 
 Brand logos in the Links section come from the `simple-icons` package

@@ -7,7 +7,7 @@ const HINTS = {
   experience: 'How closely past roles match this job, and years against the minimum',
   skills: 'Must-haves (counted double) and nice-to-haves found in the resume',
   education: 'Meets the stated degree level and field',
-  completeness: 'Contact details, summary, core sections and complete job and education entries'
+  completeness: 'Name, email and phone, full job dates, education, skills and one date order'
 }
 
 /**
@@ -46,7 +46,7 @@ export default function WeightsPanel({ opening, onSave, onClose }) {
     <div className="hr-scrim" onClick={onClose} aria-hidden="true" />
     <section className="hr-modal hr-weights-panel" role="dialog" aria-modal="true" aria-labelledby="hr-weights-title">
       <header className="hr-modal-head">
-        <div><p className="hr-eyebrow">Scoring</p><h2 id="hr-weights-title">How much each part counts</h2></div>
+        <div><h2 id="hr-weights-title">How much each part counts</h2></div>
         <button className="hr-icon-btn" type="button" onClick={onClose} aria-label="Close"><Icon name="close" /></button>
       </header>
       <div className="hr-modal-body">

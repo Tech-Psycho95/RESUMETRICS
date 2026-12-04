@@ -92,6 +92,7 @@ const toCandidate = (id, raw, index = 0) => ({
   fileHash: raw.fileHash ?? '',
   resumeData: raw.resumeData ?? {},
   parsedBy: raw.parsedBy ?? 'ai',
+  fileCheck: raw.fileCheck ?? null,
   status: CANDIDATE_STATUSES.includes(raw.status) ? raw.status : 'new',
   reason: raw.reason ?? '',
   decidedAt: toIso(raw.decidedAt),
@@ -404,7 +405,7 @@ export function createHrStore({ getDb = getConnectionStore, timestamp = () => Fi
    * Stores one read resume. Refused when the opening is closed or full, or when the same file or the same email is
    * already in it (code 'duplicate'). Every check and the write happen in one transaction.
    */
-  async function addCandidate(hrId, openingId, { fileName, fileHash = '', resumeData, parsedBy }) {
+  async function addCandidate(hrId, openingId, { fileName, fileHash = '', resumeData, parsedBy, fileCheck = null }) {
     if (JSON.stringify(resumeData ?? {}).length > MAX_RESUME_BYTES) throw new HrStoreError('too_large', 'This resume has more text than one opening can store.')
     const id = randomUUID()
     const openingRef = openingsOf(hrId).doc(openingId)
@@ -419,7 +420,7 @@ export function createHrStore({ getDb = getConnectionStore, timestamp = () => Fi
       const limit = resumesPerOpening(account.exists ? account.data().plan : null, now())
       if (count >= limit) throw openingFullError(limit)
       const serial = Math.max(Number(opening.data().nextSerial) || 0, existing.length) + 1
-      transaction.set(candidatesOf(hrId, openingId).doc(id), { serial, fileName: text(fileName, 160), fileHash: text(fileHash, 64), resumeData, parsedBy: parsedBy === 'basic' ? 'basic' : 'ai', status: 'new', reason: '', decidedAt: null, createdAt: timestamp() })
+      transaction.set(candidatesOf(hrId, openingId).doc(id), { serial, fileName: text(fileName, 160), fileHash: text(fileHash, 64), resumeData, parsedBy: parsedBy === 'basic' ? 'basic' : 'ai', fileCheck, status: 'new', reason: '', decidedAt: null, createdAt: timestamp() })
       transaction.update(openingRef, { candidateCount: count + 1, nextSerial: serial })
     })
     return getCandidate(hrId, openingId, id)

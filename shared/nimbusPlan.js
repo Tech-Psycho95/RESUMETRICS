@@ -44,13 +44,36 @@ const luminance = hex => {
 }
 export const contrastOnWhite = hex => 1.05 / (luminance(hex) + 0.05)
 
-function textValuesOf(operation) {
-  const values = []
-  if (typeof operation.value === 'string') values.push(operation.value)
-  if (Array.isArray(operation.values)) values.push(...operation.values.filter(item => typeof item === 'string'))
-  if (operation.value && typeof operation.value === 'object') values.push(operation.value.url ?? '', operation.value.label ?? '')
-  if (Array.isArray(operation.values)) operation.values.forEach(item => { if (item && typeof item === 'object') values.push(item.url ?? '', item.label ?? '') })
-  return values.filter(Boolean)
+// Short fields are checked word for word (term); sentences are checked for new names, figures and claims.
+const TERM_FIELDS = new Set(['fullName', 'location', 'name', 'role', 'company', 'degree', 'institution', 'techStack'])
+const TERM_OPERATIONS = new Set(['append_skills', 'replace_skills', 'set_item_list'])
+
+function writtenValues(operation) {
+  const written = []
+  // Links are matched against what the person gave, ignoring "https://" and "www.", before this runs.
+  if (operation.type === 'set_item_list' && operation.field === 'links') return written
+  const walk = (value, term) => {
+    if (typeof value === 'string') { if (value) written.push({ value, term }) }
+    else if (Array.isArray(value)) value.forEach(item => walk(item, term))
+    else if (value && typeof value === 'object') Object.entries(value).forEach(([key, item]) => walk(item, TERM_FIELDS.has(key)))
+  }
+  if (operation.type === 'add_item') {
+    for (const [key, value] of Object.entries(operation.value ?? {})) if (key !== 'links') walk(value, TERM_FIELDS.has(key))
+    return written
+  }
+  walk(operation.value, TERM_FIELDS.has(operation.field ?? operation.target))
+  walk(operation.values, TERM_OPERATIONS.has(operation.type) || (/_list$/.test(operation.type) && operation.target !== 'achievements'))
+  return written
+}
+
+function assertNothingInvented(operation, context) {
+  // Skills being added are filtered one by one: the ones the person never mentioned are left out, the rest are kept.
+  if (operation.type === 'append_skills') {
+    const known = operation.values.filter(value => !findInventedFacts(value, context.sourceText, { term: true }).length)
+    if (known.length) { operation.values = known; return }
+  }
+  const invented = writtenValues(operation).flatMap(({ value, term }) => findInventedFacts(value, context.sourceText, { term }))
+  if (invented.length) throw new NimbusPlanError(`This change adds ${describeInventedFacts(invented)}, which is not in the resume or the request. Only reword existing facts or ask the user.`)
 }
 
 function validateStyleChanges(changes, { fontIds, headingLike }) {
@@ -93,12 +116,7 @@ function validateOperation(operation, context) {
       if (!clean.values.length) throw new NimbusPlanError('Those links are not in the resume or the request. Add only links the user gave.')
     }
     // Every word NIMBUS writes, a whole new entry included, must stay within the resume and what the user gave.
-    // (Links were matched above, ignoring "https://" and "www.", so they are left out here.)
-    const written = typeof clean.value === 'string' ? [clean.value]
-      : clean.value && typeof clean.value === 'object' ? Object.entries(clean.value).filter(([field]) => field !== 'links').flatMap(([, value]) => value).filter(value => typeof value === 'string')
-        : Array.isArray(clean.values) && clean.field !== 'links' ? clean.values : []
-    const invented = written.flatMap(value => findInventedFacts(value, context.sourceText))
-    if (invented.length) throw new NimbusPlanError(`This change adds ${describeInventedFacts(invented)}, which is not in the resume or the request. Only reword existing facts or ask the user.`)
+    assertNothingInvented(clean, context)
     return clean
   }
   if (CONTENT_OPERATIONS.has(op.type)) {
@@ -108,8 +126,7 @@ function validateOperation(operation, context) {
     if (clean.type === 'set_field' && clean.target === 'summary' && words(clean.value) <= 5 && words(context.resumeData?.summary) >= 12) {
       throw new NimbusPlanError(`This would replace the whole summary with "${clean.value}". To rename the Summary heading use rename_section; to shorten the summary keep at least one full sentence.`)
     }
-    const invented = textValuesOf(clean).flatMap(value => findInventedFacts(value, context.sourceText))
-    if (invented.length) throw new NimbusPlanError(`This change adds ${describeInventedFacts(invented)}, which is not in the resume or the request. Only reword existing facts or ask the user.`)
+    assertNothingInvented(clean, context)
     return clean
   }
   if (op.type === 'set_element_style') {

@@ -1,0 +1,55 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="robots" content="noindex">
+  <title>Microphone check</title>
+  <style>
+    body { max-width: 28rem; margin: 3rem auto; padding: 0 1rem; font: 16px/1.5 system-ui, sans-serif; color: #1c1c1f; }
+    button { padding: .6rem 1.1rem; border: 0; border-radius: 8px; background: #1c1c1f; color: #fff; font: inherit; cursor: pointer; }
+    button:disabled { opacity: .5; }
+    audio:not([hidden]) { display: block; width: 100%; margin-top: 1rem; }
+  </style>
+</head>
+<body>
+  <!-- Temporary page (docs/interview-and-features-plan.md, phase A): proves the microphone works on a deployed site.
+       Nothing is uploaded. Remove it once voice answers ship. -->
+  <h1>Microphone check</h1>
+  <p>Records five seconds and plays them back. Nothing leaves your device.</p>
+  <button type="button" id="record">Record 5 seconds</button>
+  <p id="status" role="status"></p>
+  <audio id="player" controls hidden></audio>
+  <script>
+    const button = document.getElementById('record')
+    const status = document.getElementById('status')
+    const player = document.getElementById('player')
+    const say = text => { status.textContent = text }
+    button.addEventListener('click', async () => {
+      if (!navigator.mediaDevices?.getUserMedia || !window.MediaRecorder) { say('This browser can’t record. It needs HTTPS (or localhost) and a current browser.'); return }
+      button.disabled = true
+      player.hidden = true
+      try {
+        const stream = await navigator.mediaDevices.getUserMedia({ audio: true })
+        const recorder = new MediaRecorder(stream)
+        const chunks = []
+        recorder.ondataavailable = event => chunks.push(event.data)
+        recorder.onstop = () => {
+          stream.getTracks().forEach(track => track.stop())
+          const clip = new Blob(chunks, { type: recorder.mimeType })
+          player.src = URL.createObjectURL(clip)
+          player.hidden = false
+          say(`Recorded ${Math.round(clip.size / 1024)} KB as ${recorder.mimeType}. Press play to hear it.`)
+          button.disabled = false
+        }
+        recorder.start()
+        say('Recording… speak now.')
+        setTimeout(() => recorder.stop(), 5000)
+      } catch (error) {
+        say(error.name === 'NotAllowedError' ? 'The microphone is blocked: allow it for this site, and check the site’s Permissions-Policy header.' : `Could not record: ${error.message}`)
+        button.disabled = false
+      }
+    })
+  </script>
+</body>
+</html>

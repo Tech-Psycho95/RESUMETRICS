@@ -114,7 +114,7 @@ function checkWording(resume) {
   if (long.length) findings.push({ id: 'long-bullets', title: `${long.length === 1 ? 'A bullet runs' : `${long.length} bullets run`} past 30 words`, why: 'Long bullets get skimmed. NIMBUS shortens them, keeping the action, the result and every number.', kind: 'trim', impact: 'medium', target: 'experience', instruction: `Shorten these bullets to under 25 words each, keeping the action, the result and every number: ${long.slice(0, 4).map(bullet => `“${quote(bullet, 80)}”`).join('; ')}` })
   const bullets = list(resume.experience).flatMap(item => list(item.bullets))
   const numberless = bullets.filter(bullet => !/\d/.test(strip(bullet)))
-  if (bullets.length >= 3 && numberless.length / bullets.length > 0.6) findings.push({ id: 'quantify', title: `${numberless.length} of ${bullets.length} experience bullets have no numbers`, why: 'Numbers (users, time saved, team size) make a result believable. NIMBUS asks you for each one.', kind: 'rewrite', impact: 'high', target: 'experience', pro: true, feature: 'quantify', instruction: 'Find my bullets without numbers and ask me for the number each one needs.' })
+  if (bullets.length >= 3 && numberless.length / bullets.length > 0.6) findings.push({ id: 'quantify', title: `${numberless.length} of ${bullets.length} experience bullets have no numbers`, why: 'Numbers (users, time saved, team size) make a result believable.', kind: 'rewrite', impact: 'high', target: 'experience', pro: true, feature: 'quantify', instruction: 'Find my bullets without numbers and ask me for the number each one needs.' })
   return findings
 }
 

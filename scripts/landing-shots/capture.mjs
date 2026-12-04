@@ -58,8 +58,9 @@ async function shot(name) {
   console.log(`✓ ${name}`)
 }
 const wants = (...names) => !only.size || names.some(name => only.has(name))
-// NIMBUS works from a feature menu: pick a feature, answer its questions, and wait until it stops working.
+// NIMBUS works from its tool cards: pick one, answer its questions, and wait until it stops working.
 const railButton = text => evaluate(`const el = [...document.querySelectorAll('.ai-rail button')].find(node => (node.getAttribute('aria-label') || node.textContent).trim() === ${JSON.stringify(text)} || node.textContent.trim().startsWith(${JSON.stringify(text)})); if (!el) throw new Error('No NIMBUS button: ' + ${JSON.stringify(text)}); el.click()`)
+const openTool = name => evaluate(`[...document.querySelectorAll('.ai-rail .nimbus-card')].find(node => node.textContent.trim().startsWith(${JSON.stringify(name)})).click()`)
 const railHas = text => `[...document.querySelectorAll('.ai-rail button')].some(node => node.textContent.trim() === ${JSON.stringify(text)})`
 const nimbusIdle = `!${railHas('Stop')}`
 
@@ -76,11 +77,16 @@ try {
 
   if (wants('nimbus')) {
     await aiPause()
-    // "Review my resume": a list of changes, each with an arrow to preview and apply it.
-    await railButton('Review my resume')
-    await waitFor(`${nimbusIdle} && ${railHas('Done')}`, 'NIMBUS review', 120_000)
+    // Summary: a suggestion with the text before and after (the sample bullets are already strong).
+    await openTool('Summary')
+    await waitFor(`document.querySelector('.ai-rail').innerText.includes('Which role should it aim at?')`, 'role question')
+    await evaluate(`document.querySelector('.ai-rail .nimbus-chip').click()`)
+    await waitFor(railHas('2 lines'), 'length question')
+    await railButton('2 lines')
+    await waitFor(`${nimbusIdle} && (${railHas('Done')} || document.querySelector('.ai-rail .nimbus-item'))`, 'NIMBUS suggestions', 120_000)
+    await sleep(1200)
     await shot('nimbus')
-    await railButton('Done')
+    await evaluate(`[...document.querySelectorAll('.ai-rail button')].find(node => node.textContent.trim() === 'Done')?.click()`)
   }
 
   if (wants('tailor', 'tailor-keywords')) {
@@ -105,18 +111,18 @@ try {
     await evaluate(`const box = [...document.querySelectorAll('textarea')].find(t => t.placeholder.startsWith('Paste the job post')); Object.getOwnPropertyDescriptor(HTMLTextAreaElement.prototype, 'value').set.call(box, ${JSON.stringify(LETTER_JOB)}); box.dispatchEvent(new Event('input', { bubbles: true }))`)
     await aiPause()
     // "Write my letter": role from the job post, a reason to join, lead with experience, confident tone.
-    await railButton('Write my letter')
+    await openTool('Write my letter')
     await waitFor(`document.querySelector('.ai-rail').innerText.includes('Which role and company?')`, 'letter questions')
     await railButton('Skip')
     await waitFor(`document.querySelector('.ai-rail').innerText.includes('What drew you to this company?')`, 'reason question')
     await fill('.ai-rail input, .ai-rail textarea', 'Their billing tools for small merchants, close to the billing service I rebuilt at Northwind')
     await railButton('Send answer')
-    await waitFor(railHas('My experience'), 'lead question')
-    await railButton('My experience')
     await waitFor(railHas('Confident'), 'tone question')
     await railButton('Confident')
-    await waitFor(`${nimbusIdle} && ${railHas('Undo')}`, 'cover letter', 150_000)
-    await sleep(1500)
+    await waitFor(`${nimbusIdle} && document.querySelector('.ai-rail .nimbus-item')`, 'cover letter', 150_000)
+    // Accept it, so the page shows the written letter.
+    await evaluate(`document.querySelector('.ai-rail .nimbus-item-go').click()`)
+    await sleep(2500)
     await shot('letter')
   }
 

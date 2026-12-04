@@ -29,7 +29,7 @@ export default function HrOpenings() {
   const closed = openings?.filter(opening => opening.status === 'closed') ?? []
 
   return <div className="hr-page">
-    <PageHeader eyebrow="Job openings" title="Every role you’re hiring for" lede={account.openingLimit === null ? 'Hiring Pro: create as many openings as you need.' : `Free plan: ${Math.min(account.openingsCreated, account.openingLimit)} of ${account.openingLimit} openings used. Deleting an opening doesn’t give the slot back.`}>
+    <PageHeader title="Every role you’re hiring for" lede={account.openingLimit === null ? 'Hiring Pro: create as many openings as you need.' : `Free plan: ${Math.min(account.openingsCreated, account.openingLimit)} of ${account.openingLimit} openings used. Deleting an opening doesn’t give the slot back.`}>
       <button className="hr-btn hr-btn--primary" type="button" onClick={start}><Icon name="plus" />{atLimit ? 'Upgrade for more openings' : 'New opening'}</button>
     </PageHeader>
 

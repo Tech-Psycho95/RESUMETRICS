@@ -49,7 +49,7 @@ export default function HrProfile() {
 
   const verification = account.verification
   return <div className="hr-page">
-    <PageHeader eyebrow="Company profile" title={details?.companyName || 'Your company'} lede={details ? `${details.fullName} · ${details.jobTitle}` : 'Add who you are and who you hire for.'}>
+    <PageHeader title={details?.companyName || 'Your company'} lede={details ? `${details.fullName} · ${details.jobTitle}` : 'Add who you are and who you hire for.'}>
       {!editing && <button className="hr-btn hr-btn--ghost" type="button" onClick={() => { setValues({ ...EMPTY, ...(details ?? {}), email: account.email }); setEditing(true); setSaved(false) }}>Edit details</button>}
     </PageHeader>
 

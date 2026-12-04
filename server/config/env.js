@@ -71,7 +71,8 @@ export const env = Object.freeze({
       nimbus: process.env.RESUMETRICS_AI_MODEL_NIMBUS?.trim() ?? '',
       jd: process.env.RESUMETRICS_AI_MODEL_JD?.trim() ?? '',
       linkedin: process.env.RESUMETRICS_AI_MODEL_LINKEDIN?.trim() ?? '',
-      github: process.env.RESUMETRICS_AI_MODEL_GITHUB?.trim() ?? ''
+      github: process.env.RESUMETRICS_AI_MODEL_GITHUB?.trim() ?? '',
+      interview: process.env.RESUMETRICS_AI_MODEL_INTERVIEW?.trim() ?? ''
     }),
     // Models tried in order when a task's own model is rate-limited or unavailable. Groq's free limits are per
     // model, so spreading over several multiplies the capacity at no cost. Comma-separated; "none" turns it off.

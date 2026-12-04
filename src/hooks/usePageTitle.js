@@ -21,6 +21,7 @@ const TITLES = [
   [/^\/help\/?$/, `Help & support · ${APP}`],
   [/^\/plan\/?$/, `Plan · ${APP}`],
   [/^\/jobs\/?$/, `Job tracker · ${APP}`],
+  [/^\/interview\/?$/, `Mock interview · ${APP}`],
   [/^\/privacy\/?$/, `Privacy Policy · ${APP}`],
   [/^\/terms\/?$/, `Terms of Service · ${APP}`],
   [/^\/hr\/login\/?$/, `Sign in · ${HIRING}`],

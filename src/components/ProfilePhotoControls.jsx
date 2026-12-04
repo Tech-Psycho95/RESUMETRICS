@@ -177,7 +177,7 @@ export default function ProfilePhotoControls({ photo, onChange, error = '' }) {
   if (!photo?.uploaded && !error) return null
 
   return <aside className="panel section-panel profile-photo-editor" aria-label="Profile photo">
-    <div><span className="eyebrow">Profile photo</span><h2>Your photo</h2></div>
+    <div><h2>Your photo</h2></div>
     {photo?.uploaded && <div className="profile-photo-summary">
       <img className={`profile-photo-thumb is-${shape === 'circle' ? 'circle' : 'rounded'}`} src={safeImageSrc(photo.source)} alt="Your profile photo as it appears on the resume" />
       <div>

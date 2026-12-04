@@ -1,5 +1,8 @@
-import mammoth from 'mammoth/mammoth.browser.js'
+import JSZip from 'jszip'
 import * as pdfjsLib from 'pdfjs-dist/legacy/build/pdf.mjs'
+import { pageText, piecesFromItems } from '../../shared/pdfLayout.js'
+import { docxText } from '../../shared/docxText.js'
+import { docxFacts, mergeFacts, pdfPageFacts } from '../../shared/fileFacts.js'
 // Bundled through Vite's worker pipeline so it ships as a .js file: some hosts serve
 // .mjs as application/octet-stream, which browsers refuse to run as a module.
 import pdfWorkerUrl from 'pdfjs-dist/legacy/build/pdf.worker.min.mjs?worker&url'
@@ -40,26 +43,6 @@ function createMetadata({ file, fileType, pages, warnings = [], errors = [] }) {
   }
 }
 
-function pageTextFromPdfItems(items) {
-  const lines = []
-  let line = ''
-
-  for (const item of items) {
-    if (typeof item.str !== 'string' || !item.str) continue
-    const value = item.str.replace(/\u0000/g, '')
-    if (!value) continue
-    const needsSpace = line && !/[\s-]$/.test(line) && !/^[,.;:!?%\])}]/.test(value)
-    line += `${needsSpace ? ' ' : ''}${value}`
-    if (item.hasEOL) {
-      lines.push(line)
-      line = ''
-    }
-  }
-
-  if (line) lines.push(line)
-  return cleanExtractedText(lines.join('\n'))
-}
-
 const MAX_DOCUMENT_LINKS = 60
 const supportedLinkPattern = /^(https?:|mailto:|tel:)/i
 
@@ -93,10 +76,18 @@ async function extractPdfDocument(file) {
     const documentProxy = await loadingTask.promise
     const pages = []
     const links = []
+    const facts = []
     for (let pageNumber = 1; pageNumber <= documentProxy.numPages; pageNumber += 1) {
       const page = await documentProxy.getPage(pageNumber)
       const content = await page.getTextContent()
-      pages.push({ pageNumber, text: pageTextFromPdfItems(content.items) })
+      const view = page.getViewport({ scale: 1 })
+      const pieces = piecesFromItems(content.items, view.transform)
+      pages.push({ pageNumber, text: cleanExtractedText(pageText(pieces, view.width)) })
+      try {
+        facts.push(pdfPageFacts({ pieces, width: view.width, operatorList: await page.getOperatorList(), OPS: pdfjsLib.OPS }))
+      } catch {
+        // Not measured: the readability check shows these as unchecked, never as passed.
+      }
       try {
         const annotations = await page.getAnnotations({ intent: 'display' })
         for (const annotation of annotations) {
@@ -114,7 +105,9 @@ async function extractPdfDocument(file) {
       throw new Error('This PDF appears to be scanned or does not contain enough selectable text. Please upload a text-based PDF or use OCR first.')
     }
 
-    return { rawText, pages, links, metadata: createMetadata({ file, fileType: 'pdf', pages }) }
+    const metadata = createMetadata({ file, fileType: 'pdf', pages })
+    if (facts.length === pages.length) metadata.facts = mergeFacts(facts)
+    return { rawText, pages, links, metadata }
   } catch (error) {
     if (error?.name === 'PasswordException') throw new Error('This PDF is password-protected. Please upload an unlocked copy.')
     throw error
@@ -123,64 +116,21 @@ async function extractPdfDocument(file) {
   }
 }
 
-function inlineText(element) {
-  const text = element.textContent?.replace(/\s+/g, ' ').trim() || ''
-  const urls = [...element.querySelectorAll?.('a[href]') ?? []]
-    .map(link => link.getAttribute('href')?.trim())
-    .filter(url => url && !text.includes(url))
-  return [text, ...urls].filter(Boolean).join(' ')
-}
-
-function htmlToStructuredText(html) {
-  const documentFragment = new DOMParser().parseFromString(html, 'text/html')
-  const lines = []
-  const append = value => {
-    const cleaned = cleanExtractedText(value)
-    if (cleaned) lines.push(cleaned)
-  }
-  const visit = element => {
-    if (!(element instanceof Element)) return
-    const tag = element.tagName.toLowerCase()
-    if (tag === 'table') {
-      for (const row of element.querySelectorAll(':scope > tbody > tr, :scope > thead > tr, :scope > tr')) {
-        const cells = [...row.querySelectorAll(':scope > th, :scope > td')].map(inlineText).filter(Boolean)
-        if (cells.length) append(cells.join(' | '))
-      }
-      return
-    }
-    if (tag === 'li') {
-      append(`• ${inlineText(element)}`)
-      return
-    }
-    if (/^(p|h[1-6]|div|blockquote)$/.test(tag)) {
-      const directChildBlocks = [...element.children].some(child => /^(p|h[1-6]|div|ul|ol|table|blockquote)$/.test(child.tagName.toLowerCase()))
-      if (!directChildBlocks) append(inlineText(element))
-      else [...element.children].forEach(visit)
-      return
-    }
-    if (/^(ul|ol|section|article|main|body)$/.test(tag)) {
-      [...element.children].forEach(visit)
-    }
-  }
-
-  [...documentFragment.body.children].forEach(visit)
-  return cleanExtractedText(lines.join('\n'))
-}
-
 async function extractDocxDocument(file) {
-  const result = await mammoth.convertToHtml({ arrayBuffer: await file.arrayBuffer() })
-  const text = htmlToStructuredText(result.value)
+  let zip
+  try { zip = await JSZip.loadAsync(await file.arrayBuffer()) } catch { throw new Error('This DOCX file could not be opened. Save it again from Word, or upload a PDF.') }
+  const read = async name => (zip.file(name) ? zip.file(name).async('string') : '')
+  const parts = async kind => Promise.all(Object.keys(zip.files).filter(name => new RegExp(`^word/${kind}\\d*\\.xml$`).test(name)).sort()
+    .map(async name => ({ xml: await read(name), rels: await read(name.replace('word/', 'word/_rels/') + '.rels') })))
+  const document = await read('word/document.xml')
+  const headers = await parts('header')
+  const found = docxText({ document, rels: await read('word/_rels/document.xml.rels'), headers, footers: await parts('footer') })
+  const text = cleanExtractedText(found.text)
   if (!text) throw new Error('This DOCX file does not contain readable text.')
-  const warnings = result.messages
-    .filter(message => message.type === 'warning')
-    .map(message => message.message)
-    .slice(0, 6)
   const links = []
-  for (const anchor of new DOMParser().parseFromString(result.value, 'text/html').querySelectorAll('a[href]')) {
-    addLink(links, anchor.getAttribute('href'), anchor.textContent, 1)
-  }
+  for (const link of found.links) addLink(links, link.url, link.text, 1)
   const pages = [{ pageNumber: 1, text }]
-  return { rawText: text, pages, links, metadata: createMetadata({ file, fileType: 'docx', pages, warnings }) }
+  return { rawText: text, pages, links, metadata: { ...createMetadata({ file, fileType: 'docx', pages }), facts: docxFacts({ document, headers }) } }
 }
 
 async function extractTextDocument(file) {

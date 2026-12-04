@@ -71,7 +71,6 @@ export default function HrLogin() {
 
     <section className="hr-login-main">
       <form className="hr-login-form" onSubmit={submit} noValidate>
-        <p className="hr-eyebrow">HR portal</p>
         <h1>Sign in</h1>
         <p className="hr-muted">Use your work email and password.</p>
         {error && <p className="hr-alert hr-alert--error" role="alert">{error}</p>}
