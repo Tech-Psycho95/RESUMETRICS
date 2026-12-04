@@ -2,7 +2,7 @@
 
 Date: 2026-12-04. Status: **Phase 1 (reading files), phase 2 (the strict score) and five resume-editing tools are built.
 Phase 3 (screens) is built: the upload review and the export check show the new score, with spelling checked.
-The Refile Hiring portal still uses the old checklist, waiting for your decision.** Part 3 below was replaced: you asked for tools that edit the resume, not
+The Refile Hiring portal moved to the new checks too, and the old checklist (`shared/atsStandard.js`) is gone.** Part 3 below was replaced: you asked for tools that edit the resume, not
 the five in the first draft ("Is this job real?" and the others are set aside).
 
 ## Part 1: The scoring engine
@@ -129,7 +129,7 @@ only 7, gibberish 20, one bullet copied six times 45.
 strength, so the score is not made to follow that order. They land between 74 and 83: tidy, with the size of the work
 but few results.
 
-Not yet: white text on a coloured page is not flagged; the Refile Hiring portal still uses the old checklist. Code cannot tell whether a figure
+Not yet: white text on a coloured page is not flagged; Code cannot tell whether a figure
 is true.
 
 ## Part 3: Five resume-editing tools (built)
@@ -159,7 +159,11 @@ moved out of NIMBUS. No code or wording was copied.
 | Done | The five editing tools |
 | Done | Phase 2, scoring |
 | Done | Phase 3, screens |
-| Open | Whether the hiring portal moves to the new checks |
+| Done | Hiring portal on the new checks (2026-12-04) |
+
+In the portal, strength and readability are shown for each resume and screen nobody out. Strength settles ties, its
+detail points make the 5% completeness part of the match, and a file with hidden text is flagged. Your 20 test resumes
+rank in the same order as before.
 
 ## Limits of this check
 

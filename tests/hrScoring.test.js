@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict'
-import { bandOf, compareCandidates, tieBreakReason, candidateAts, candidatesCsv, candidateSummary, groupOf, HR_THRESHOLD, knockoutsFor, rankCandidates, scoreCandidate, screen, thresholdFor, validateScreening, validateWeights, weightsFor } from '../shared/hrScoring.js'
+import { bandOf, compareCandidates, tieBreakReason, candidateChecks, candidatesCsv, candidateSummary, groupOf, HR_THRESHOLD, knockoutsFor, rankCandidates, scoreCandidate, screen, thresholdFor, validateScreening, validateWeights, weightsFor } from '../shared/hrScoring.js'
 import { isHrPro, openingsLeft } from '../shared/hrPlans.js'
 
 const now = new Date(2026, 10, 1)
@@ -93,9 +93,10 @@ assert.equal(bandOf(0).id, 'weak')
 
 // Section completeness is a scored category of its own.
 assert.equal(typeof good.categories.completeness.score, 'number')
-// Asha has a summary and Ben doesn't; neither lists an email, phone or city, nor an end year for education.
-assert.equal(good.categories.completeness.score, 70)
-assert.equal(poor.categories.completeness.score, 50)
+// Neither lists an email or phone, nor an end year for education: 11 of the 15 detail points for Asha.
+assert.equal(good.categories.completeness.score, 73)
+// The summary is not a detail: Ben, with the same gaps, gets the same.
+assert.equal(poor.categories.completeness.score, 73)
 
 // Threshold: 65 unless the opening sets 40–90; anything else falls back.
 assert.equal(HR_THRESHOLD, 65)
@@ -119,27 +120,30 @@ const highButMissing = screen({ ...good, mustHave: { ...good.mustHave, items: [.
 assert.equal(highButMissing.passed, true)
 assert.equal(highButMissing.qualifies, false)
 
-// Groups: failing ATS readability comes first (not evaluated); then threshold and knockouts decide.
-assert.equal(groupOf({ qualified: false }, good.screening), 'ats')
-assert.equal(groupOf({ qualified: true }, good.screening), 'ranked')
-assert.equal(groupOf({ qualified: true }, poor.screening), 'below')
+// Groups: the threshold and knockouts decide; nothing about the file screens anyone out.
+assert.equal(groupOf(good.screening), 'ranked')
+assert.equal(groupOf(poor.screening), 'below')
 
-// The ATS result: the stored one when the file was checked at upload, else worked out from the resume alone.
-assert.deepEqual(candidateAts({ ats: { score: 88, qualified: true, failed: [] } }), { score: 88, qualified: true, failed: [], fileChecked: true })
-const fromResume = candidateAts({ resumeData: strong })
-assert.equal(fromResume.fileChecked, false)
-assert.equal(typeof fromResume.score, 'number')
-const summaryRow = candidateSummary({ id: 'a', resumeData: strong, fileName: 'asha.pdf', ats: { score: 91, qualified: true, failed: [] } }, opening, { now })
-assert.equal(summaryRow.group, 'ranked')
-assert.equal(summaryRow.ats.score, 91)
+// The resume as a document: file checks kept from the upload; without them nothing is passed.
+const unmeasured = candidateChecks({ resumeData: strong }, { now })
+assert.equal(unmeasured.readability.fileChecked, false)
+assert.equal(unmeasured.readability.verdict, 'unverified')
+assert.equal(typeof unmeasured.strength.score, 'number')
+const fileCheck = { pages: 1, hidden: false, verdict: 'fail', failed: [{ label: 'One column', detail: 'Columns.', level: 'required' }], unchecked: [] }
+const summaryRow = candidateSummary({ id: 'a', resumeData: strong, fileName: 'asha.pdf', fileCheck }, opening, { now })
+assert.equal(summaryRow.group, 'ranked', 'a file software reads badly is still ranked')
+assert.equal(summaryRow.readability.verdict, 'fail')
+assert.equal(summaryRow.hidden, false)
 assert.equal(summaryRow.threshold, 65)
-assert.equal(candidateSummary({ id: 'b', resumeData: strong, fileName: 'asha.pdf', ats: { score: 40, qualified: false, failed: [] } }, opening, { now }).group, 'ats')
+const hidden = candidateSummary({ id: 'b', resumeData: strong, fileName: 'asha.pdf', fileCheck: { ...fileCheck, hidden: true } }, opening, { now })
+assert.equal(hidden.hidden, true)
+assert.ok(hidden.strength <= 40)
 
 // Totals keep one decimal; the exact score is kept for tie-breaks.
 assert.equal(good.score, Math.round(good.exact * 10) / 10)
 
 // No two resumes share a place. Same total: the cascade compares finer and finer detail and says why.
-const row = (id, over) => ({ id, name: id, score: 70, exact: 70, mustHaveMet: 3, niceMet: 1, years: 3, depth: 10, quantified: 2, serial: 1, ats: { score: 90 }, categories: { keywords: 70, experience: 70, skills: 70, completeness: 80 }, ...over })
+const row = (id, over) => ({ id, name: id, score: 70, exact: 70, mustHaveMet: 3, niceMet: 1, years: 3, depth: 10, quantified: 2, serial: 1, strength: 60, categories: { keywords: 70, experience: 70, skills: 70, completeness: 80 }, ...over })
 const tied = rankCandidates([row('a', {}), row('b', { mustHaveMet: 4 })])
 assert.deepEqual(tied.map(item => [item.id, item.rank]), [['b', 1], ['a', 2]])
 assert.equal(tied[0].aheadOn, 'more must-have skills')
@@ -148,9 +152,9 @@ assert.equal(tied[1].behindOn, 'more must-have skills')
 const byWeight = (weights) => tieBreakReason(row('x', { categories: { keywords: 71, experience: 69, skills: 70, completeness: 80 } }), row('y', { categories: { keywords: 69, experience: 71, skills: 70, completeness: 80 } }), weights)
 assert.equal(byWeight({ keywords: 40, experience: 25 }), 'a higher Keywords score')
 assert.equal(byWeight({ keywords: 10, experience: 60 }), 'a higher Experience score')
-// Down the cascade: years, ATS score, mentions of the job's terms, quantified results, then upload order.
+// Down the cascade: years, resume strength, mentions of the job's terms, quantified results, then upload order.
 assert.equal(tieBreakReason(row('a', { years: 5 }), row('b', {})), 'more years of experience')
-assert.equal(tieBreakReason(row('a', { ats: { score: 95 } }), row('b', {})), 'a higher ATS score')
+assert.equal(tieBreakReason(row('a', { strength: 75 }), row('b', {})), 'a stronger resume')
 assert.equal(tieBreakReason(row('a', { depth: 11 }), row('b', {})), 'more mentions of the job’s terms')
 assert.equal(tieBreakReason(row('a', { quantified: 3 }), row('b', {})), 'more results shown with numbers')
 const identical = rankCandidates([row('late', { serial: 2 }), row('early', { serial: 1 })])

@@ -5,7 +5,7 @@
 import { applyNimbusOperations } from './applyNimbusOperations.js'
 import { movesFor, resumeChecks } from '../../shared/resumeChecks.js'
 import { formatResumeDate, parseResumeDate } from '../../shared/resumeLint.js'
-import { followsStandardOrder, sectionForHeading, STANDARD_HEADINGS } from '../../shared/atsStandard.js'
+import { followsStandardOrder, sectionForHeading, STANDARD_HEADINGS } from '../../shared/sectionHeadings.js'
 import { yearsOfExperience } from '../../shared/jdScoring.js'
 import { CONFIGURABLE_SECTIONS, normalizeSectionSettings } from '../editor/sectionSettings.js'
 

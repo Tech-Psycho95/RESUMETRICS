@@ -1,7 +1,7 @@
 // The AI's read of a resume, checked against the file itself. Code, not another model: an email or phone it missed
 // is taken from the text, a skill the file never names is dropped, anything else that cannot be found is flagged,
 // and the lines of the file that did not make it into the result are listed so the person can see them.
-import { sectionForHeading } from '../../shared/atsStandard.js'
+import { sectionForHeading } from '../../shared/sectionHeadings.js'
 
 const squash = value => String(value ?? '').toLowerCase().replace(/[^\p{L}\p{N}]+/gu, '')
 const wordsOf = value => String(value ?? '').toLowerCase().match(/\p{L}{3,}/gu) ?? []

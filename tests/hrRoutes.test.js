@@ -234,7 +234,7 @@ try {
   assert.equal((await call('PATCH', `/openings/${openingId}/settings`, { token, body: { threshold: 20 } })).status, 400)
   assert.equal((await call('PATCH', `/openings/${openingId}/settings`, { token, body: { knockouts: 'all' } })).status, 400)
   const screenedRows = (await call('GET', `/openings/${openingId}`, { token })).body.candidates
-  assert.ok(screenedRows.every(row => typeof row.ats.score === 'number' && ['ranked', 'below', 'ats'].includes(row.group) && row.threshold === 80))
+  assert.ok(screenedRows.every(row => typeof row.strength === 'number' && row.readability.verdict && ['ranked', 'below'].includes(row.group) && row.threshold === 80))
   const benRow = screenedRows.find(row => row.name === 'Ben Ito')
   assert.notEqual(benRow.group, 'ranked')
   if (benRow.group === 'below') assert.equal(benRow.knockouts[0].id, 'mustHave')

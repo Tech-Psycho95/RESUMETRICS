@@ -14,6 +14,7 @@ import demoFixture from '../hr/demoFixture.json' with { type: 'json' }
 import { normalizeResumeData } from '../services/resumeData.js'
 import { extractCompleteResumeDocument, extractSourceFallbackDocument, normalizeResumeDocument } from '../services/resumeExtraction.js'
 import { candidatesCsv, candidateSummary, rankCandidates, scoreCandidate, weightsFor } from '../../shared/hrScoring.js'
+import { fileCheckOf } from '../../shared/readability.js'
 import { candidateContact, isEmail } from '../../shared/hrContacts.js'
 import { isScheduled, LIMITS, messageSummary, PURPOSES, validateDetails } from '../../shared/hrInvite.js'
 import { createDemoMailer, createMailer } from '../hr/mailer.js'
@@ -365,7 +366,9 @@ export function createHrRouter({
       const twin = await store.findDuplicate(request.hrUser.id, opening.id, { fileHash })
       if (twin) return fail(response, new HrStoreError('duplicate', `Already in this opening${twin.resumeData?.fullName ? ` as ${twin.resumeData.fullName}` : ''}.`))
       const { resumeData, parsedBy } = await read(source)
-      const candidate = await store.addCandidate(request.hrUser.id, opening.id, { fileName, fileHash, resumeData, parsedBy })
+      // The file is not kept as text, so whether software can read it is settled now, from what the browser measured.
+      const fileCheck = fileCheckOf({ fileType: source.metadata.fileType, facts: document?.metadata?.facts, text: source.rawText, pages: source.metadata.totalPages, resume: resumeData })
+      const candidate = await store.addCandidate(request.hrUser.id, opening.id, { fileName, fileHash, resumeData, parsedBy, fileCheck })
       return response.status(201).json({ ok: true, candidate: candidateSummary(candidate, opening) })
     } catch (error) {
       if (error instanceof AIBusyError) {

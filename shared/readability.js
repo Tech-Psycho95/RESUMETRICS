@@ -1,6 +1,6 @@
 // "Can software read it?" (docs/scoring-and-skills-plan.md, phase 2): pass or fail with reasons, from facts measured on
 // the real file. A check whose fact was not measured is "unchecked" and is never counted as passed.
-import { headingsInText, presentSections, STANDARD_HEADINGS } from './atsStandard.js'
+import { headingsInText, presentSections, STANDARD_HEADINGS } from './sectionHeadings.js'
 
 const check = (id, label, value, fail, level = 'required') => ({
   id, label, level,
@@ -33,4 +33,22 @@ export function checkReadability({ fileType = '', facts = {}, text = '', pages =
   const required = checks.filter(item => item.level === 'required')
   const verdict = required.some(item => item.status === 'fail') ? 'fail' : required.some(item => item.status === 'unchecked') ? 'unverified' : 'pass'
   return { verdict, checks }
+}
+
+const FACTS = ['columns', 'tables', 'textBoxes', 'images', 'headerOnlyContact', 'hiddenText', 'tinyText']
+/** Only the known facts, only as true or false: they arrive from the browser. */
+export const cleanFacts = facts => Object.fromEntries(FACTS.filter(key => typeof facts?.[key] === 'boolean').map(key => [key, facts[key]]))
+
+/** The answer without the passed checks: { verdict, failed: [{ label, detail, level }], unchecked: [label] }. */
+export const summarizeReadability = ({ verdict, checks }) => ({
+  verdict,
+  failed: checks.filter(item => item.status === 'fail').map(({ label, detail, level }) => ({ label, detail, level })),
+  unchecked: checks.filter(item => item.status === 'unchecked' && item.level === 'required').map(item => item.label)
+})
+
+/** What is kept about an uploaded file once its text is gone. */
+export function fileCheckOf({ fileType = '', facts: given, text = '', pages = null, resume = {} }) {
+  const facts = cleanFacts(given)
+  const count = fileType === 'pdf' && Number.isInteger(pages) && pages > 0 ? pages : null
+  return { pages: count, hidden: Boolean(facts.hiddenText || facts.tinyText), ...summarizeReadability(checkReadability({ fileType, facts, text, pages: count, resume })) }
 }

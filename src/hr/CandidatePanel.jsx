@@ -6,6 +6,8 @@ import { useHrSession } from './HrApp.jsx'
 import InviteDialog from './InviteDialog.jsx'
 import { displayName, formatDate, Icon, isHidden, Meter, ScoreMark, StatusBadge, Tags } from './hrUi.jsx'
 
+const READABLE = { pass: 'Yes', fail: 'No', unverified: 'Not fully checked' }
+
 const LEVEL = { strong: 'Strong match', partial: 'Partial match', low: 'Little overlap' }
 
 /** Each skill found or missing; a found skill shows the resume line it was found in. */
@@ -132,6 +134,7 @@ export default function CandidatePanel({ openingId, opening, candidateId, rank, 
         </header>
 
         <p className="hr-why"><b>Why this score</b>{evaluation.why}</p>
+        {candidate.hidden && <p className="hr-alert hr-alert--error">This file holds text a reader cannot see. Words matched below may come from it, so open the original before deciding.</p>}
 
         <section className="hr-decision" aria-label="Decision">
           <span className="hr-decision-now">Decision <StatusBadge status={candidate.status} />{candidate.reason && <span className="hr-sub">“{candidate.reason}”</span>}</span>
@@ -192,6 +195,16 @@ export default function CandidatePanel({ openingId, opening, candidateId, rank, 
           <p className="hr-note">{education.notes?.[0]}</p>
           <ul className="hr-plain">{(resume.education ?? []).map((item, index) => <li key={index}>{hidden ? item.degree : [item.degree, item.institution].filter(Boolean).join(', ')}</li>)}</ul>
         </section>}
+
+        <section className="hr-drawer-section">
+          <h3>The resume itself</h3>
+          <ul className="hr-breakdown">
+            <li><span>Strength</span><Meter value={candidate.strength} label="Resume strength" /><b>{candidate.strength}</b></li>
+          </ul>
+          <p className="hr-note">Can software read it? <b>{READABLE[candidate.readability.verdict]}</b>{!candidate.readability.fileChecked && ' (no file was checked for this one)'}</p>
+          {candidate.readability.failed.length > 0 && <ul className="hr-plain">{candidate.readability.failed.map(item => <li key={item.label}>{item.detail}</li>)}</ul>}
+          <p className="hr-sub">About how the resume is written and built, not fit for this job. It screens nobody out; strength only settles ties.</p>
+        </section>
 
         <section className="hr-drawer-section">
           <h3>Job keywords</h3>
