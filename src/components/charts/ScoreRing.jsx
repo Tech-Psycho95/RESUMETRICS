@@ -9,7 +9,7 @@ const prefersReducedMotion = () => typeof window !== 'undefined' && window.match
  * Animated score ring: fills from the previous value to `score`, its colour following the value, while the
  * number counts up. `size` in px. Pass a changing `runId` to replay the fill from 0. `colourFor(value)` overrides the palette.
  */
-export default function ScoreRing({ score, size = 132, stroke = 12, label = 'Match', runId, duration = 1200, colourFor = scoreColour }) {
+export default function ScoreRing({ score, size = 132, stroke = 12, label = 'Match', suffix = '%', runId, duration = 1200, colourFor = scoreColour }) {
   const [shown, setShown] = useState(prefersReducedMotion() ? score : 0)
   const fromRef = useRef(0)
   const frameRef = useRef(0)
@@ -46,7 +46,7 @@ export default function ScoreRing({ score, size = 132, stroke = 12, label = 'Mat
         strokeDasharray={circumference} strokeDashoffset={circumference * (1 - shown / 100)} transform={`rotate(-90 ${size / 2} ${size / 2})`} />
     </svg>
     <span className="score-ring-label" aria-hidden="true">
-      <b style={{ color: colour, fontSize: size * 0.27 }}>{Math.round(shown)}<small>%</small></b>
+      <b style={{ color: colour, fontSize: size * 0.27 }}>{Math.round(shown)}<small>{suffix}</small></b>
       {label && <small>{label}</small>}
     </span>
   </div>

@@ -1,5 +1,5 @@
 
-/* ATS score: ring, verdict and a dropdown of sub-scores. */
+/* Resume score: strength ring, parts, lost points and the readability answer. */
 .ats-panel { margin-top: 22px; padding: 20px; border: 1px solid var(--line, rgba(127,127,127,.3)); border-radius: 14px; background: var(--surface, transparent); }
 .ats-panel-top { display: flex; align-items: center; gap: 22px; flex-wrap: wrap; }
 .ats-panel-text { flex: 1 1 240px; min-width: 0; }
@@ -7,33 +7,30 @@
 .ats-panel-text p { margin: 0 0 6px; }
 .ats-panel-text small { opacity: .75; }
 .ats-change span { opacity: .7; }
-.ats-change.is-up b, .ats-group-score em.is-up { color: #1f8a4c; }
-.ats-change.is-down b, .ats-group-score em.is-down { color: #b3361f; }
-.ats-dimensions { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; margin: 16px 0 0; padding: 0; list-style: none; }
-.ats-dimensions li { display: flex; align-items: center; justify-content: space-between; gap: 10px; padding: 9px 10px; border: 1px solid var(--line, rgba(127,127,127,.25)); border-radius: 9px; }
-.ats-dimensions li > span { display: grid; gap: 2px; min-width: 0; }
-.ats-dimensions small { opacity: .7; }
-.ats-dimensions strong { flex: 0 0 auto; font-size: 1.05rem; }
-.ats-dimensions .is-unchecked { opacity: .65; }
-.ats-toggle { margin-top: 14px; padding: 8px 14px; border: 1px solid var(--line, rgba(127,127,127,.4)); border-radius: 999px; background: transparent; color: inherit; font: inherit; font-weight: 600; cursor: pointer; }
-.ats-groups, .ats-rules { list-style: none; margin: 12px 0 0; padding: 0; }
-.ats-group { border-top: 1px solid var(--line, rgba(127,127,127,.25)); }
-.ats-group-head { display: grid; grid-template-columns: minmax(0, 1.6fr) minmax(60px, 1fr) auto 14px; gap: 14px; align-items: center; width: 100%; padding: 12px 2px; border: 0; background: transparent; color: inherit; font: inherit; text-align: left; cursor: pointer; }
-.ats-group-name { display: grid; gap: 2px; }
-.ats-group-name small { opacity: .7; }
-.ats-group-bar { height: 8px; border-radius: 99px; background: rgba(127,127,127,.2); overflow: hidden; }
-.ats-group-bar i { display: block; height: 100%; border-radius: 99px; }
-.ats-group-score { font-weight: 800; min-width: 44px; text-align: right; }
-.ats-group-score em { margin-left: 6px; font-size: .78rem; font-style: normal; }
-.ats-rules { margin: 0 0 12px; padding-left: 4px; display: grid; gap: 8px; }
-.ats-rule { display: grid; grid-template-columns: 22px 1fr; gap: 8px; font-size: .92rem; }
-.ats-rule-mark { font-weight: 800; }
-.ats-rule.is-pass .ats-rule-mark { color: #1f8a4c; }
-.ats-rule.is-fail .ats-rule-mark { color: #b3361f; }
-.ats-rule.is-unchecked { opacity: .6; }
-.ats-required { margin-left: 8px; padding: 1px 7px; border-radius: 99px; background: rgba(127,127,127,.18); font-size: .72rem; }
-.ats-rule-detail, .ats-rule-fix { display: block; opacity: .85; }
-.ats-rule-fix { font-weight: 600; }
+.ats-change.is-up b { color: #1f8a4c; }
+.ats-change.is-down b { color: #b3361f; }
+.ats-toggle { margin-top: 10px; padding: 7px 14px; border: 1px solid var(--line, rgba(127,127,127,.4)); border-radius: 999px; background: transparent; color: inherit; font: inherit; font-size: .86rem; font-weight: 600; cursor: pointer; }
+.score-title { margin: 0 0 4px; font-size: 1.1rem; font-weight: 700; }
+.score-limit { color: #a2540a; font-size: .9rem; }
+[data-resolved-theme="dark"] .score-limit { color: #ffd08a; }
+.score-parts { display: grid; gap: 6px; margin: 16px 0 0; padding: 0; list-style: none; font-size: .88rem; }
+.score-parts li { display: grid; grid-template-columns: minmax(0, 1.4fr) minmax(50px, 1fr) 56px; align-items: center; gap: 10px; }
+.score-parts i { height: 7px; border-radius: 99px; background: rgba(127,127,127,.2); overflow: hidden; }
+.score-parts i b { display: block; height: 100%; border-radius: 99px; }
+.score-parts strong { text-align: right; }
+.score-gains, .score-readable { margin-top: 16px; padding-top: 14px; border-top: 1px solid var(--line, rgba(127,127,127,.25)); }
+.score-gains h4, .score-readable h4 { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin: 0 0 8px; font-size: .95rem; font-weight: 700; }
+.score-gains h5 { margin: 10px 0 4px; font-size: .86rem; font-weight: 700; }
+.score-gains ul, .score-readable ul { display: grid; gap: 8px; margin: 0; padding: 0; list-style: none; font-size: .89rem; }
+.score-gains li { display: grid; grid-template-columns: 42px minmax(0, 1fr); gap: 8px; }
+.score-gains li > b { color: #1f8a4c; }
+.score-gains em { font-style: normal; font-weight: 600; }
+.score-gains q { display: block; overflow-wrap: anywhere; opacity: .7; }
+.score-readable li span { display: block; opacity: .85; }
+.score-verdict { padding: 2px 10px; border-radius: 99px; font-size: .8rem; background: rgba(127,127,127,.18); }
+.score-verdict.is-pass { color: #0f6b39; background: #e3f6ea; }
+.score-verdict.is-fail { color: #9c2a16; background: #fbe6e2; }
+.score-note { margin-top: 10px !important; font-size: .82rem; opacity: .72; }
 
 /* Export dialog: the draft beside its new score. */
 .export-review-dialog { width: min(920px, calc(100vw - 32px)); max-height: calc(100vh - 40px); overflow: auto; }
@@ -42,7 +39,7 @@
 .export-review-paper .resume-miniature { width: 100%; }
 .export-review-body .ats-panel { margin-top: 0; }
 .export-review-formats { display: flex; gap: 10px; flex-wrap: wrap; justify-content: flex-end; margin-top: 18px; }
-@media (max-width: 700px) { .export-review-body { grid-template-columns: 1fr; } .ats-group-head { grid-template-columns: 1fr auto 14px; } .ats-group-bar { display: none; } .ats-dimensions { grid-template-columns: 1fr; } }
+@media (max-width: 700px) { .export-review-body { grid-template-columns: 1fr; } }
 
 /* Self-contained, so it looks right on any page (the editor does not load the other flow stylesheets). */
 .score-ring { position: relative; display: grid; place-items: center; flex: 0 0 auto; }

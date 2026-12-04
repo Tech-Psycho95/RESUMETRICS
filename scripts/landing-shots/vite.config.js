@@ -14,6 +14,7 @@ import { DEFAULT_SETTINGS } from '../../server/db/userStore.js'
 import { createNimbusRouter } from '../../server/routes/nimbus.routes.js'
 import { createMemoryNimbusUsageStore } from '../../server/db/nimbusUsageStore.js'
 import jdRoutes from '../../server/routes/jd.routes.js'
+import resumeRoutes from '../../server/routes/resume.routes.js'
 import { createInterviewRouter } from '../../server/routes/interview.routes.js'
 import { createInterviewStore } from '../../server/db/interviewStore.js'
 import { createHrRouter } from '../../server/routes/hr.routes.js'
@@ -98,6 +99,8 @@ function demoApi() {
   // AI edits are counted in memory for the demo user (the real store is Firestore).
   api.use('/api/nimbus', createNimbusRouter({ users: { getPlan: async () => demoPlan }, usage: createMemoryNimbusUsageStore() }))
   api.use('/api/jd', jdRoutes)
+  // Uploading a resume uses the real reader route.
+  api.use('/api/resume', resumeRoutes)
   // The mock interview on the real routes, with the demo resumes and interviews kept in memory.
   const interviewDb = createFakeFirestore()
   const savedResume = async (_uid, id) => {

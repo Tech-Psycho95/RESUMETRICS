@@ -1,7 +1,8 @@
 # Honest scoring, correct reading, and five new skills
 
 Date: 2026-12-04. Status: **Phase 1 (reading files), phase 2 (the strict score) and five resume-editing tools are built.
-Phase 3 (screens) waits for your command, so people still see the old score.** Part 3 below was replaced: you asked for tools that edit the resume, not
+Phase 3 (screens) is built: the upload review and the export check show the new score, with spelling checked.
+The Refile Hiring portal still uses the old checklist, waiting for your decision.** Part 3 below was replaced: you asked for tools that edit the resume, not
 the five in the first draft ("Is this job real?" and the others are set aside).
 
 ## Part 1: The scoring engine
@@ -128,8 +129,7 @@ only 7, gibberish 20, one bullet copied six times 45.
 strength, so the score is not made to follow that order. They land between 74 and 83: tidy, with the size of the work
 but few results.
 
-Not yet: spelling is only counted when a spelling list is passed in (phase 3 connects the checker); white text on a
-coloured page is not flagged; the Refile Hiring portal still uses the old checklist. Code cannot tell whether a figure
+Not yet: white text on a coloured page is not flagged; the Refile Hiring portal still uses the old checklist. Code cannot tell whether a figure
 is true.
 
 ## Part 3: Five resume-editing tools (built)
@@ -158,7 +158,8 @@ moved out of NIMBUS. No code or wording was copied.
 | Done | Phase 1, reading |
 | Done | The five editing tools |
 | Done | Phase 2, scoring |
-| Next | Phase 3, screens (and decide about the hiring portal) |
+| Done | Phase 3, screens |
+| Open | Whether the hiring portal moves to the new checks |
 
 ## Limits of this check
 

@@ -9,7 +9,7 @@ import { pageText, piecesFromItems } from '../shared/pdfLayout.js'
 import { docxText } from '../shared/docxText.js'
 import { checkExtraction } from '../server/services/extractionCheck.js'
 import { buildResumeExtractionChunks, normalizeResumeDocument } from '../server/services/resumeExtraction.js'
-import { scanUploadedResume } from '../src/utils/atsScan.js'
+import { uploadReport } from '../src/utils/resumeReport.js'
 
 async function readPdf(draw) {
   const doc = new jspdf.jsPDF({ unit: 'pt' })
@@ -119,9 +119,9 @@ const cell = lines => new TableCell({ children: lines.map(line => new Paragraph(
 // ---- A partial read is never scored ----
 {
   const resume = { fullName: 'Asha Rao', experience: [], education: [], skills: {} }
-  assert.equal(scanUploadedResume(resume, { metadata: { fileType: 'pdf', extractionMethod: 'source-fallback', isCompleteParse: false } }), null)
-  assert.equal(scanUploadedResume(resume, { metadata: { fileType: 'pdf', extractionMethod: 'ai-partial' } }), null)
-  assert.ok(scanUploadedResume(resume, { metadata: { fileType: 'pdf', extractionMethod: 'ai', isCompleteParse: true } }))
+  assert.equal(uploadReport(resume, { metadata: { fileType: 'pdf', extractionMethod: 'source-fallback', isCompleteParse: false } }), null)
+  assert.equal(uploadReport(resume, { metadata: { fileType: 'pdf', extractionMethod: 'ai-partial' } }), null)
+  assert.ok(uploadReport(resume, { metadata: { fileType: 'pdf', extractionMethod: 'ai', isCompleteParse: true } }))
 }
 
 console.log('readerFiles: all checks passed')

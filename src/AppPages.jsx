@@ -58,8 +58,8 @@ import { RESUME_FEATURES } from '../shared/nimbusFeatures.js'
 import { greetingFor } from './nimbus/greeting.js'
 import { resumeChecks } from '../shared/resumeChecks.js'
 import ResumeMiniature from './components/ResumeMiniature.jsx'
-import AtsScorePanel from './components/AtsScorePanel.jsx'
-import { scanDraftResume, scanUploadedResume } from './utils/atsScan.js'
+import ScorePanel from './components/ScorePanel.jsx'
+import { draftReport, misspelledIn, uploadReport } from './utils/resumeReport.js'
 import ResumeGateDialog, { gateTools } from './pages/ResumeGate.jsx'
 import CoverLetterPage from './coverLetter/CoverLetterPage.jsx'
 import LetterStudio, { LetterPrintPage, initialLetterMessages } from './coverLetter/LetterStudio.jsx'
@@ -818,6 +818,7 @@ const helpArticles = [
   { topic: 'nimbus', question: 'Can NIMBUS add a job or project from text I paste?', answer: 'Yes. Choose Add from my notes and paste what you did. NIMBUS works out whether it is a job, a project, an award or a certificate and shows the new text for you to accept. It never adds a second copy of an entry you already have, and it leaves out links you did not give it.' },
   { topic: 'editing', question: 'How are spelling mistakes shown?', answer: 'They are underlined on the resume and the cover letter as you work. Click an underlined word to fix it or ignore it. The check runs in your browser, so your text is not sent anywhere for it, and underlines never print.' },
   { topic: 'nimbus', question: 'How do I add a cover letter to my resume?', steps: ['Open Cover letters from the sidebar and pick a saved resume, or press Cover letter on the bar under NIMBUS in the editor.', 'Paste the job post under Details, then pick Write my letter in NIMBUS, or type it on the page.', 'Upload a photo of your signature under Format, then press Add to resume. The letter becomes page 1 and is included when you export.'] },
+  { topic: 'export', question: 'What do the resume score and “Can software read it?” mean?', steps: ['Strength, out of 100, is about what you say: results with figures, enough under each role, skills your work shows, complete details, clean writing and focus. Every lost point names the line and what would win it back.', 'Some things limit the score however tidy the page is, such as no figure in any bullet, no bullets, or text that is not real words. 85 and above is strong, 70 to 84 good, 50 to 69 needs work.', 'Can software read it? is a separate yes or no about the file or template: columns, tables, hidden text, contact details, headings and length. A check that cannot run is shown as not checked.', 'Code works both out, not AI, so the same resume always gets the same answer. It cannot tell whether a figure is true, and it is not a prediction of whether you will be hired.'] },
   { topic: 'jobs', question: 'What is the Mock interview?', steps: ['Open Mock interview under Career tools in the sidebar. Pick a resume, then paste the job post or type the role.', 'NIMBUS studies both and asks questions written for you. Type each answer as you would say it. It may press further, as an interviewer would.', 'Each answer is scored out of 10 on relevance, a real example, structure, fit for the role and delivery, with a better version made only from your own facts. Fill any [blank] with what really happened.', 'A report at the end shows what to practise. Earlier interviews stay on the page until you delete them.'] },
   { topic: 'jobs', question: 'How many mock interviews do I get?', answer: `Free accounts get ${INTERVIEWS_PER_MONTH.free} quick interview of 5 questions a month. Pro and Lifetime get ${INTERVIEWS_PER_MONTH.pro} a month, including full ones of 10 questions. An interview that cannot be prepared is not counted. The score is practice, not a prediction of the real interview.` },
   { topic: 'jobs', question: 'How do I tailor my resume to a job?', steps: ['Job tailoring is part of Pro. Open it under Career tools in the sidebar and pick a saved resume.', 'Paste the job description or attach the posting, then press Score my resume. Press Tailor a copy if you want your original left as it is.', 'The keyword table shows what your work backs, what is only listed and what has no evidence. For a gap, say you have done it and describe it, or leave it out.', 'Go through the fixes one at a time: each shows what will change and how many points it adds. Press Apply change or Skip. Undo takes back any fix you applied.'] },
@@ -832,7 +833,7 @@ const helpArticles = [
   { topic: 'plans', question: 'What does the free plan include?', answer: `The free plan includes ${FREE_RESUME_LIMIT} resumes with every template, the checks and spelling, NIMBUS with ${AI_EDITS_PER_RESUME.free} AI edits per resume, cover letters, the evidence check and export. Deleting a resume that is under ${COUNTED_DELETE_PERCENT}% complete frees its slot; a more complete one keeps counting.` },
   { topic: 'plans', question: 'What does Pro add, and what does it cost?', answer: `Pro adds unlimited resumes, every NIMBUS tool with ${AI_EDITS_PER_RESUME.pro} AI edits per resume, job tailoring and the job tracker. It is ${rupees(PRICES.monthly)} a month or ${rupees(PRICES.yearly)} a year, or ${rupees(PRICES.lifetime)} once for lifetime access. Online checkout is not open yet: the Plan page will start it as soon as payments are connected. Your current plan is shown in Settings.` },
   { topic: 'hiring', question: 'Is there a version for hiring teams?', answer: `Yes. ${BRAND.hiring} is a separate portal at /hr with its own work-email accounts. Describe the job once, upload the PDF, DOCX or TXT resumes you received, and each one is read into sections, scored out of 100 and ranked, with the reasons shown. Shortlist or reject in a click and export the shortlist. Open it from "Hiring? Sign in to the HR portal" on the sign-in page.` },
-  { topic: 'hiring', question: 'How are resumes scored?', answer: `Every resume is first checked against the ${BRAND.name} ATS Standard, the same fixed rulebook the resume workspace uses: a readable file, one column, standard section headings in the usual order, and clear contact details, among others. It is then scored out of 100 against the job you described. No two resumes share a total, so the ranking is always clear, and each score shows the reasons behind it.` },
+  { topic: 'hiring', question: 'How are resumes scored?', answer: `Every resume is first checked against the ${BRAND.name} ATS Standard, a fixed rulebook: a readable file, one column, standard section headings in the usual order, and clear contact details, among others. It is then scored out of 100 against the job you described. No two resumes share a total, so the ranking is always clear, and each score shows the reasons behind it.` },
   { topic: 'hiring', question: 'Can I screen without seeing names?', answer: 'Yes. Turn on Blind screening on an opening, and names and contact details stay hidden until you decide on each candidate.' },
   { topic: 'hiring', question: 'How do I contact shortlisted candidates?', answer: 'Shortlisted in the HR portal lists everyone you shortlisted across your openings, with the email, phone, location and links read from each resume, copy buttons and filters. To write to someone, pick what the email is for (an interview invite, a shortlist confirmation, a request for documents or a reschedule), fill in the details, then review and edit the drafted email, with an optional calendar file. For now each email is saved in the candidate’s history but not delivered, so send it from your own email.' },
   { topic: 'hiring', question: `What do Free and ${BRAND.hiring} Pro include?`, answer: `Free gives you ${HR_FREE_OPENING_LIMIT} job openings for the life of the account (deleting one does not give the slot back) and ${HR_FREE_RESUMES_PER_OPENING} resumes per opening. Hiring Pro gives you unlimited openings and ${HR_PRO_RESUMES_PER_OPENING} resumes per opening. Online checkout for Hiring Pro is not open yet.` },
@@ -1122,8 +1123,9 @@ function MainPage() {
   const [editingName, setEditingName] = useState(false)
   const [exportLoading, setExportLoading] = useState(false)
   const [exportMenuOpen, setExportMenuOpen] = useState(false)
-  // The ATS scan of the resume as it was uploaded: the "before" the export dialog compares the edited draft with.
-  const [atsBaseline, setAtsBaseline] = useState(() => { try { return JSON.parse(localStorage.getItem('refile.atsBaseline.v1') || 'null') } catch { return null } })
+  // The report on the resume as it was uploaded: the "before" the export dialog compares the edited draft with.
+  const [scoreBaseline, setScoreBaseline] = useState(() => { try { return JSON.parse(localStorage.getItem('refile.scoreBaseline.v1') || 'null') } catch { return null } })
+  const scoringRef = useRef('')
   const [exportReviewOpen, setExportReviewOpen] = useState(false)
   const [exportText, setExportText] = useState('')
   const [deleteConfirmOpen, setDeleteConfirmOpen] = useState(false)
@@ -1149,29 +1151,40 @@ function MainPage() {
   const [coverLetterIncluded, setCoverLetterIncluded] = useState(() => restored('coverLetterIncluded', false))
   const [letterMessages, setLetterMessages] = useState(() => restored('letterMessages', initialLetterMessages))
   const selectedTemplate = getResumeTemplate(selectedTemplateId)
-  const keepAtsBaseline = value => {
-    setAtsBaseline(value)
-    try { if (value) localStorage.setItem('refile.atsBaseline.v1', JSON.stringify(value)); else localStorage.removeItem('refile.atsBaseline.v1') } catch { /* storage full or blocked: the score is just not remembered */ }
+  const keepScoreBaseline = value => {
+    setScoreBaseline(value)
+    try { if (value) localStorage.setItem('refile.scoreBaseline.v1', JSON.stringify(value)); else localStorage.removeItem('refile.scoreBaseline.v1') } catch { /* storage full or blocked: the score is just not remembered */ }
   }
-  // Shown on the review page. A resume reopened without its stored scan is scanned again from what was extracted.
-  const uploadScan = useMemo(() => {
+  // Shown on the review page: undefined while spelling is still being checked. A resume reopened without its stored
+  // report is scored again from what was extracted, with the file checks shown as unchecked.
+  const sameUpload = Boolean(scoreBaseline?.fileSignature && scoreBaseline.fileSignature === uploadedFileSignature)
+  const uploadedReport = useMemo(() => {
     if (!resumeData || !uploadedFileName) return null
-    if (atsBaseline?.fileSignature && atsBaseline.fileSignature === uploadedFileSignature) return atsBaseline.scan
-    return scanUploadedResume(resumeData, { metadata: parseMetadata, fileName: uploadedFileName })
-  }, [atsBaseline, resumeData, uploadedFileName, uploadedFileSignature, parseMetadata])
-  const exportBefore = atsBaseline?.fileSignature && atsBaseline.fileSignature === uploadedFileSignature ? atsBaseline.scan ?? null : null
-  const draftScan = useMemo(() => exportReviewOpen && resumeData
-    ? scanDraftResume(resumeData, {
+    if (sameUpload && scoreBaseline.report !== undefined) return scoreBaseline.report
+    if (sameUpload && scoringRef.current === uploadedFileSignature) return undefined
+    return uploadReport(resumeData, { metadata: parseMetadata })
+  }, [scoreBaseline, sameUpload, resumeData, uploadedFileName, uploadedFileSignature, parseMetadata])
+  const exportBefore = sameUpload ? scoreBaseline.report ?? null : null
+  // The draft is scored when the export dialog opens, once its spelling has been checked.
+  const [draftSpelling, setDraftSpelling] = useState(undefined)
+  useEffect(() => {
+    if (!exportReviewOpen) return undefined
+    let current = true
+    setDraftSpelling(undefined)
+    misspelledIn(resumeData).then(words => { if (current) setDraftSpelling(words) })
+    return () => { current = false }
+  }, [exportReviewOpen, resumeData])
+  const draftScore = useMemo(() => exportReviewOpen && resumeData && draftSpelling !== undefined
+    ? draftReport(resumeData, {
       template: selectedTemplate,
       presentation: resumePresentation,
-      fontFamily,
       fontColor,
       useGlobalTextColor,
-      globalFontSize,
       pages: document.querySelectorAll('.studio-canvas .resume-page-document .resume-page-frame').length || null,
-      text: exportText
+      text: exportText,
+      misspelled: draftSpelling
     })
-    : null, [exportReviewOpen, resumeData, selectedTemplate, resumePresentation, fontFamily, fontColor, useGlobalTextColor, globalFontSize, exportText])
+    : undefined, [exportReviewOpen, resumeData, draftSpelling, selectedTemplate, resumePresentation, fontColor, useGlobalTextColor, exportText])
   const resumeElementRegistry = useMemo(() => buildResumeElementRegistry(resumeData ?? {}, resumePresentation), [resumeData, resumePresentation])
   const selectedElementDefinition = selectedResumeElement ? resumeElementRegistry.get(selectedResumeElement.id) : null
   const TemplateComponent = selectedTemplate?.component
@@ -1616,7 +1629,7 @@ function MainPage() {
   }, [currentUser])
 
   const resetWorkspace = () => {
-    keepAtsBaseline(null)
+    keepScoreBaseline(null)
     setExportReviewOpen(false)
     setWorkspaceMode('initial')
     setResumeData(null)
@@ -1784,7 +1797,18 @@ function MainPage() {
       setUploadedFileName(file.name)
       const fileSignature = `${file.name}|${file.size}|${file.lastModified}`
       setUploadedFileSignature(fileSignature)
-      if (source === 'resume') keepAtsBaseline({ fileName: file.name, fileSignature, scan: scanUploadedResume(payload.resumeData, { metadata: payload.metadata ?? extractedDocument.metadata, fileName: file.name, text: extractedDocument.rawText }) })
+      if (source === 'resume') {
+        // The score waits for the spelling check; the review page opens straight away.
+        scoringRef.current = fileSignature
+        keepScoreBaseline({ fileName: file.name, fileSignature })
+        const read = { metadata: payload.metadata ?? extractedDocument.metadata, facts: extractedDocument.metadata.facts, text: extractedDocument.rawText }
+        misspelledIn(payload.resumeData).then(misspelled => {
+          // Another file may have been chosen meanwhile.
+          if (scoringRef.current !== fileSignature) return
+          scoringRef.current = ''
+          keepScoreBaseline({ fileName: file.name, fileSignature, report: uploadReport(payload.resumeData, { ...read, misspelled }) })
+        })
+      }
       setParseMetadata(payload.metadata ?? extractedDocument.metadata)
       setResumeName(payload.resumeData.fullName || 'Untitled resume')
       setWorkspaceMode('extraction-review')
@@ -2265,13 +2289,13 @@ function MainPage() {
   </div>
 
   const dialogs = <>
-    {exportReviewOpen && draftScan && <div className="export-review-backdrop" role="presentation" onMouseDown={event => { if (event.target === event.currentTarget) setExportReviewOpen(false) }}>
+    {exportReviewOpen && resumeData && <div className="export-review-backdrop" role="presentation" onMouseDown={event => { if (event.target === event.currentTarget) setExportReviewOpen(false) }}>
       <section className="export-review-dialog" role="dialog" aria-modal="true" aria-labelledby="export-review-title">
         <h2 id="export-review-title">Your resume, ready to export</h2>
-        <p>{atsBaseline?.fileName === uploadedFileName && atsBaseline?.scan ? 'This is the latest draft, scored again against the same ATS rules as your uploaded resume.' : 'This is the latest draft and its ATS score.'}</p>
+        <p>{exportBefore ? 'This is the latest draft, scored the same way as the file you uploaded.' : 'This is the latest draft and its score.'}</p>
         <div className="export-review-body">
           <div className="export-review-paper"><ResumeMiniature project={{ templateId: selectedTemplateId, presentation: { ...resumePresentation, style: { fontColor, fontFamily: fontFamily ?? null, globalFontSize: globalFontSize ?? null, useGlobalTextColor: Boolean(useGlobalTextColor), footerText: footerText ?? '' } }, resumeData }} /></div>
-          <AtsScorePanel scan={draftScan} before={exportBefore} title={exportBefore ? (exportBefore.score === draftScan.score ? "ATS score (unchanged)" : "New ATS score") : "ATS score"} showBreakdown={!exportBefore || exportBefore.score !== draftScan.score} defaultOpen />
+          <ScorePanel report={draftScore} before={exportBefore} />
         </div>
         <div className="export-review-formats">
           <button className="btn btn-secondary" type="button" onClick={() => setExportReviewOpen(false)}>Keep editing</button>
@@ -2361,7 +2385,7 @@ function MainPage() {
         </div>}
         {isStartRoute && (plan.canCreateResume || !['initial', 'file-selected'].includes(workspaceMode)) && ['initial', 'file-selected', 'builder', 'editor-ready'].includes(workspaceMode) && <ResumeStartOptions onImport={() => uploadInputRef.current?.click()} onFile={selectUploadFile} onCreate={startFromScratch} onImportLinkedIn={() => linkedinUploadInputRef.current?.click()} selectedFile={workspaceMode === 'file-selected' ? pendingUploadFile : null} onRead={readDocument} />}
         {isStartRoute && workspaceMode === 'extracting' && <div className="flow-loading" aria-live="polite"><div className="flow-loading-card"><DotLottieReact className="flow-loading-animation" src="/loading.lottie" loop autoplay mode="bounce" speed={2} aria-label="Extracting and scoring resume" /><h2>{importSource === 'linkedin' ? 'Reading your LinkedIn profile…' : 'Extracting resume details…'}</h2><p>Scoring your resume…</p>{pendingUploadFile && <p className="flow-loading-name">{pendingUploadFile.name}</p>}</div></div>}
-        {isStartRoute && workspaceMode === 'extraction-review' && resumeData && <ResumeExtractionReview resumeData={resumeData} uploadedFileName={uploadedFileName} parseMetadata={parseMetadata} scan={uploadScan} onContinue={() => navigate('/workspace/templates')} onStartOver={resetWorkspace} />}
+        {isStartRoute && workspaceMode === 'extraction-review' && resumeData && <ResumeExtractionReview resumeData={resumeData} uploadedFileName={uploadedFileName} parseMetadata={parseMetadata} report={uploadedReport} onContinue={() => navigate('/workspace/templates')} onStartOver={resetWorkspace} />}
         {isStartRoute && workspaceMode === 'error' && <div className="flow-error" role="alert"><span className="flow-error-icon" aria-hidden="true">!</span><h3>We could not import that resume.</h3><p>{workspaceError}</p><div className="state-actions"><button className="btn btn-secondary" onClick={resetWorkspace}>Start over</button><button className="btn btn-primary" onClick={() => uploadInputRef.current?.click()}>Try another file</button></div></div>}
       </section>
     </div>
