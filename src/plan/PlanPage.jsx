@@ -8,8 +8,8 @@ import './plan.css'
 const Check = () => <svg className="plan-check" viewBox="0 0 20 20" aria-hidden="true"><path d="m5 10.5 3.2 3.2L15 6.8" /></svg>
 const Dash = () => <svg className="plan-dash" viewBox="0 0 20 20" aria-hidden="true"><path d="M6 10h8" /></svg>
 
-const FREE_FEATURES = [`${FREE_RESUME_LIMIT} resumes`, 'Every template', 'Checks and spelling, unlimited', `${AI_EDITS_PER_RESUME.free} NIMBUS AI edits per resume`, 'Make it ATS-ready, fix your English, summary and bullets', 'Cover letters', 'GitHub evidence check', `${INTERVIEWS_PER_MONTH.free} quick mock interview a month`, 'PDF, Word and text export']
-const PRO_FEATURES = ['Unlimited resumes', `${AI_EDITS_PER_RESUME.pro} NIMBUS AI edits per resume`, 'Tailor to a job, with before and after', 'Put results first in your bullets', `${INTERVIEWS_PER_MONTH.pro} mock interviews a month, scored answer by answer`, 'A cover letter written for the job', 'Job tracker: openings from LinkedIn, Naukri, Indeed and more', 'Every opening ranked against your resume', 'Application board from saved to offer']
+const FREE_FEATURES = [`${FREE_RESUME_LIMIT} resumes`, 'Every template', 'Checks and spelling, unlimited', `${AI_EDITS_PER_RESUME.free} NIMBUS AI edits per resume`, 'ATS Adjustment, Fix my English, summary and bullets', 'Cover letters', 'GitHub evidence check', `${INTERVIEWS_PER_MONTH.free} quick mock interview a month`, 'PDF, Word and text export']
+const PRO_FEATURES = ['Unlimited resumes', `${AI_EDITS_PER_RESUME.pro} NIMBUS AI edits per resume`, 'Tailor to a job, with before and after', 'Reorder results: outcomes lead your bullets', `${INTERVIEWS_PER_MONTH.pro} mock interviews a month, scored answer by answer`, 'A cover letter written for the job', 'Job tracker: openings from LinkedIn, Naukri, Indeed and more', 'Every opening ranked against your resume', 'Application board from saved to offer']
 const LIFETIME_FEATURES = ['Everything in Pro, for good', 'One payment, no renewals', 'Every Pro feature we add later']
 
 const COMPARE = [
@@ -17,8 +17,8 @@ const COMPARE = [
   ['Templates, formatting and export', true, true],
   ['NIMBUS AI edits per resume (its cover letter shares them)', `${AI_EDITS_PER_RESUME.free}`, `${AI_EDITS_PER_RESUME.pro}`],
   ['Checks, spelling and page fitting', 'Unlimited', 'Unlimited'],
-  ['ATS-ready, fix my English, headline, summary, improve a role', true, true],
-  ['Put results first', false, true],
+  ['ATS Adjustment, Fix my English, headline, summary, improve a role', true, true],
+  ['Reorder results', false, true],
   ['Every bullet at once, cuts to one page', false, true],
   ['Cover letter: rewrite or add a paragraph', true, true],
   ['Cover letter: write or rewrite the whole letter', false, true],

@@ -116,13 +116,14 @@ In the NIMBUS panel. Nothing the AI writes is applied until the person accepts i
 
 | Tool | What it changes | Kept honest by | Plan |
 |---|---|---|---|
-| Make it ATS-ready (no AI) | Dates written one way, symbols and skill ratings removed, standard headings and order, newest first, filler and repeated skills, personal details; adds skills the bullets already show | Code only; applied at once with one Undo; says what changed | Free |
+| ATS Adjustment (no AI unless you type a request) | Dates written one way, symbols and skill ratings removed, standard headings and order, newest first, filler and repeated skills, personal details; adds skills the bullets already show | Code only; applied at once with one Undo; says what changed | Free |
 | Fix my English | Grammar, tense and unclear sentences, line by line | Before and after; every number must survive; new facts refused | Free |
-| Put results first | Moves an outcome already stated to the front of the line | Same checks; lines with no outcome are left alone | Pro |
+| Reorder results | Moves an outcome already stated to the front of the line | Same checks; lines with no outcome are left alone | Pro |
 | Lead with your best | Order of bullets and projects for a role | Code refuses any change of wording; jobs and education never move | Free |
 | Headline for your role | The line under the name | At most 14 words; claims the target role only if the resume shows it | Free |
 
-Free and Pro for the new ones are a first choice, yours to change. Each AI run counts as one AI edit.
+Each of the five has a typing box (up to 4,000 characters): NIMBUS takes what matters from it, within what the tool is
+allowed to change. Free and Pro for the new ones are a first choice, yours to change. Each AI run counts as one AI edit.
 
 Ideas looked at: [Resume-Matcher](https://github.com/srbhr/Resume-Matcher) (Apache-2.0) cleans AI-sounding phrases and
 asks questions to strengthen weak lines. The first is already in the Checks list; the second is the question flow you

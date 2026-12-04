@@ -1,4 +1,4 @@
-// "Make it ATS-ready": every safe, mechanical fix at once, with no AI. Nothing the person wrote is reworded: dates
+// "ATS Adjustment", the mechanical part: every safe, mechanical fix at once, with no AI. Nothing the person wrote is reworded: dates
 // written one way, symbols and skill ratings removed, standard headings and order, newest first, repeats and personal
 // details out, proven skills listed. Each step is worked out on the result of the one before, and the same operations
 // are then applied by the editor, so one Undo takes them all back. Pure.

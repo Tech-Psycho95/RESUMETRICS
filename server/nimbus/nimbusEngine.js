@@ -9,7 +9,7 @@ import { normalizeLayout } from '../../shared/resumeLayout.js'
 import { lintResume, summarizeFindings } from '../../shared/resumeLint.js'
 import { BRAND } from '../../shared/brand.js'
 import { NimbusPlanError } from '../../shared/nimbusPlan.js'
-import { featureInstruction, personWords } from '../../shared/nimbusFeatures.js'
+import { MAX_LONG_ANSWER, featureInstruction, personWords } from '../../shared/nimbusFeatures.js'
 import { asReview } from '../../shared/reviewChanges.js'
 import { findAiWording } from '../../shared/aiWording.js'
 
@@ -176,7 +176,7 @@ export function checkStyle(turn, { answers = {}, source = '' } = {}) {
 }
 
 /** Extra checks for a tool's turn on top of validateNimbusTurn; throws NimbusPlanError so the model repairs it. */
-export function checkFeatureTurn(turn, feature, resume = {}) {
+export function checkFeatureTurn(turn, feature, resume = {}, answers = {}) {
   if (!RESULT_MODES[feature.mode].includes(turn.mode)) throw new NimbusPlanError(`This task answers in mode "${feature.mode}", not "${turn.mode}".`)
   if (Array.isArray(feature.ops)) {
     const outside = operationsOf(turn).find(operation => !feature.ops.includes(operation.type))
@@ -189,6 +189,7 @@ export function checkFeatureTurn(turn, feature, resume = {}) {
   for (const operation of operationsOf(turn)) {
     if (feature.keepFacts) checkKeptNumbers(operation, resume)
     if (feature.reorderOnly) checkReorder(operation, resume)
+    if (feature.aimed && operation.type === 'set_field') checkAim(operation.value, resume, answers.role)
     if (feature.maxWords && operation.type === 'set_field' && String(operation.value).split(/\s+/).filter(word => /[\p{L}\p{N}]/u.test(word)).length > feature.maxWords) {
       throw new NimbusPlanError(`Keep the ${operation.target} to at most ${feature.maxWords} words.`)
     }
@@ -196,12 +197,26 @@ export function checkFeatureTurn(turn, feature, resume = {}) {
   return turn
 }
 
+// A headline may name work they are aiming for, never as work they do: "moving into intensive care", not a bare
+// "Intensive Care" on a resume that has none.
+const AIM_FRAME = /\b(?:moving|seeking|aspiring|aiming|transitioning|towards?|into|aim)\b/i
+const longWords = value => String(value ?? '').toLowerCase().match(/\p{L}{4,}/gu) ?? []
+function checkAim(headline, resume, aim) {
+  const have = new Set(longWords(JSON.stringify({ ...resume, headline: '' })))
+  const wanted = new Set(longWords(aim))
+  const borrowed = longWords(headline).filter(word => wanted.has(word) && !have.has(word))
+  if (borrowed.length && !AIM_FRAME.test(headline)) throw new NimbusPlanError(`The resume does not show “${borrowed.join(' ')}”: write it as what I am aiming for (“… moving into …”), not as work I do.`)
+}
+
 const figuresIn = value => String(value ?? '').match(/\d[\d,.]*\d|\d/g)?.map(figure => figure.replace(/,/g, '')) ?? []
+// "Trained three nurses" keeps the 3 of "Trained 3 nurses".
+const NUMBER_WORDS = ['zero', 'one', 'two', 'three', 'four', 'five', 'six', 'seven', 'eight', 'nine', 'ten', 'eleven', 'twelve']
+const spelledIn = value => (String(value ?? '').toLowerCase().match(/\p{L}+/gu) ?? []).filter(word => NUMBER_WORDS.includes(word)).map(word => String(NUMBER_WORDS.indexOf(word)))
 // A rewrite for wording must not lose a number the line had.
 function checkKeptNumbers(operation, resume) {
   const before = operation.type === 'set_bullet' ? resume?.[operation.section]?.[operation.itemIndex]?.bullets?.[operation.bulletIndex]
     : operation.type === 'set_field' ? resume?.[operation.target] : null
-  const kept = new Set(figuresIn(operation.value))
+  const kept = new Set([...figuresIn(operation.value), ...spelledIn(operation.value)])
   const lost = figuresIn(before).filter(figure => !kept.has(figure))
   if (lost.length) throw new NimbusPlanError(`Keep every number of the original line: ${lost.join(', ')} went missing.`)
 }
@@ -235,7 +250,7 @@ export const factsFrom = context => (Array.isArray(context?.facts) ? context.fac
 
 export const factsBlock = facts => facts.length ? `\nFACTS (the person’s own earlier answers, usable as facts):\n${facts.map(fact => `- ${fact.about}: ${fact.question} → ${fact.answer}`).join('\n').slice(0, 3000)}\n` : ''
 
-export function buildPrompt({ instruction, context, resume, findings, blocks = promptBlocksFor(instruction) }) {
+export function buildPrompt({ instruction, context, resume, findings, blocks = promptBlocksFor(instruction), instructionLimit = MAX_INSTRUCTION }) {
   // The page's element list (often the largest part of the prompt) only matters for styling single elements.
   const elements = blocks.design ? (Array.isArray(context.elements) ? context.elements : []).slice(0, 320)
     .map(element => `${clean(element.id, 160)} | ${clean(element.label, 40)} | ${clean(element.text, 40).replace(/\s+/g, ' ')}`).join('\n') : ''
@@ -244,7 +259,7 @@ export function buildPrompt({ instruction, context, resume, findings, blocks = p
   const conversation = (Array.isArray(context.conversation) ? context.conversation : []).slice(-6)
     .map(message => `${message.role === 'user' ? 'USER' : 'NIMBUS'}: ${clean(message.text, 400)}`).join('\n')
   const templates = Array.isArray(context.templates) ? context.templates.slice(0, 40).map(template => `${clean(template.id, 60)} | ${clean(template.name, 60)} | ${clean(template.summary, 160)}`).join('\n') : ''
-  return `USER REQUEST:\n${clean(instruction, MAX_INSTRUCTION)}
+  return `USER REQUEST:\n${clean(instruction, instructionLimit)}
 
 SELECTION: ${context.selection ? JSON.stringify({ id: clean(context.selection.id, 160), label: clean(context.selection.label, 60), text: clean(context.selection.text, 200), highlighted: clean(context.selection.highlighted, 200) }) : 'none'}
 
@@ -346,7 +361,7 @@ export async function planNimbusTurn({ instruction: plain = '', context, onAttem
   const { value, model, repaired } = await runStructuredTask({
     group: 'nimbus',
     systemPrompt: featureRun ? `${base}${featureBlock(featureRun)}` : base,
-    userPrompt: buildPrompt({ instruction, context, resume: resumeData, findings, blocks }),
+    userPrompt: buildPrompt({ instruction, context, resume: resumeData, findings, blocks, instructionLimit: featureRun ? MAX_INSTRUCTION + MAX_LONG_ANSWER : MAX_INSTRUCTION }),
     temperature: 0.2,
     reasoningEffort,
     maxCompletionTokens,
@@ -355,7 +370,7 @@ export async function planNimbusTurn({ instruction: plain = '', context, onAttem
       const turn = validateNimbusTurn(keepToRequest(data, instruction), { ...validationContext, strictSteps: attempt === 1 })
       if (!featureRun) return turn
       if (attempt === 1) checkStyle(turn, { answers: run.answers, source: validationContext.sourceText })
-      return checkFeatureTurn(turn, featureRun, resumeData)
+      return checkFeatureTurn(turn, featureRun, resumeData, run.answers)
     },
     // `failed` tells the route the AI never produced a result, so the person's AI edit is given back.
     fallback: error => ({ mode: 'conversation', tone: 'warning', message: friendlyNimbusError(error), failed: true }),

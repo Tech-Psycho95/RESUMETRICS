@@ -4,6 +4,7 @@ import { authHeaders } from '../utils/authHeaders.js'
 import { optionToOperations } from './applyNimbusOperations.js'
 import { describeNimbusOperation } from './describeNimbusOperation.js'
 import { withStatus } from './nimbusItems.js'
+import { findFeature } from '../../shared/nimbusFeatures.js'
 
 // Waits for React to render and the template to re-paginate. Hidden tabs don't run animation frames,
 // so a timer resolves it anyway (a turn never stalls because the user switched tabs).
@@ -280,10 +281,14 @@ export default function useNimbusTurns({ turns, setTurns, adapter, available, en
         return
       }
       await runInstant(turnId, feature.label, result, feature.then ?? null)
+      // What the person typed goes to NIMBUS once the mechanical part is done.
+      const typed = feature.withInput && answers.note ? findFeature('resume', feature.withInput) : null
+      if (typed) await runFeature(typed, { note: answers.note }, log)
       return
     }
 
-    if (answers.role) adapterRef.current.rememberRole?.(answers.role)
+    // A short answer is a role worth remembering; a paragraph about what they want is not.
+    if (answers.role && answers.role.length <= 80) adapterRef.current.rememberRole?.(answers.role)
     let resumeId = null
     try { resumeId = await adapterRef.current.resumeId?.() ?? null } catch (error) {
       update(turnId, { status: 'error', text: error.message || 'Save your resume first, then NIMBUS can work on it.' })

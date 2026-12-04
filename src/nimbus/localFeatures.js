@@ -21,7 +21,7 @@ export function runLocalFeature(id, state = {}) {
     if (!state.resumeData) return { title: '', operations: [], message: 'Open a resume first.' }
     const { operations, notes } = atsReadyFixes(state)
     const done = operations.length ? `${changedBy(operations)}. Undo takes it all back.` : 'Nothing mechanical is left to fix for an ATS.'
-    return { title: 'Make it ATS-ready', operations, message: [done, ...notes].join(' ') }
+    return { title: 'ATS Adjustment', operations, message: [done, ...notes].join(' ') }
   }
   if (id === 'tailor') return { action: 'open-tailor' }
   if (id === 'one-page') return { title: 'Fit to one page', operations: [{ type: 'fit_one_page' }], message: '' }
