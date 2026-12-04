@@ -9,6 +9,8 @@ const prefersReducedMotion = () => typeof window !== 'undefined' && window.match
  * Animated score ring: fills from the previous value to `score`, its colour following the value, while the
  * number counts up. `size` in px. Pass a changing `runId` to replay the fill from 0. `colourFor(value)` overrides the palette.
  */
+const written = (value, score) => (Number.isInteger(Number(score)) ? Math.round(value) : Number(value).toFixed(1))
+
 export default function ScoreRing({ score, size = 132, stroke = 12, label = 'Match', suffix = '%', runId, duration = 1200, colourFor = scoreColour }) {
   const [shown, setShown] = useState(prefersReducedMotion() ? score : 0)
   const fromRef = useRef(0)
@@ -39,14 +41,14 @@ export default function ScoreRing({ score, size = 132, stroke = 12, label = 'Mat
   const radius = (size - stroke) / 2
   const circumference = 2 * Math.PI * radius
   const colour = colourFor(shown)
-  return <div className="score-ring" style={{ width: size, height: size }} role="img" aria-label={`${label}: ${Math.round(score)} out of 100`}>
+  return <div className="score-ring" style={{ width: size, height: size }} role="img" aria-label={`${label || 'Score'}: ${written(score, score)} out of 100`}>
     <svg viewBox={`0 0 ${size} ${size}`} aria-hidden="true">
       <circle className="score-ring-track" cx={size / 2} cy={size / 2} r={radius} strokeWidth={stroke} />
       <circle className="score-ring-value" cx={size / 2} cy={size / 2} r={radius} strokeWidth={stroke} stroke={colour}
         strokeDasharray={circumference} strokeDashoffset={circumference * (1 - shown / 100)} transform={`rotate(-90 ${size / 2} ${size / 2})`} />
     </svg>
     <span className="score-ring-label" aria-hidden="true">
-      <b style={{ color: colour, fontSize: size * 0.27 }}>{Math.round(shown)}<small>{suffix}</small></b>
+      <b style={{ color: colour, fontSize: size * 0.27 }}>{written(shown, score)}<small>{suffix}</small></b>
       {label && <small>{label}</small>}
     </span>
   </div>
