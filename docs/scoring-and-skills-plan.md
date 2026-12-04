@@ -1,7 +1,7 @@
 # Honest scoring, correct reading, and five new skills
 
-Date: 2026-12-04. Status: **Phase 1 (reading files) and five resume-editing tools are built. Phase 2 (the strict score)
-and phase 3 (screens) wait for your command.** Part 3 below was replaced: you asked for tools that edit the resume, not
+Date: 2026-12-04. Status: **Phase 1 (reading files), phase 2 (the strict score) and five resume-editing tools are built.
+Phase 3 (screens) waits for your command, so people still see the old score.** Part 3 below was replaced: you asked for tools that edit the resume, not
 the five in the first draft ("Is this job real?" and the others are set aside).
 
 ## Part 1: The scoring engine
@@ -110,6 +110,28 @@ checklist, so its numbers change too.
 
 **Phase 3:** the review screen and the export check show the two answers and the lost points.
 
+## Phase 2 as built (2026-12-04)
+
+`shared/strengthScore.js` (out of 100), `shared/readability.js` (pass, fail or unverified) and `shared/fileFacts.js`
+(columns, images, hidden and tiny text, Word tables and header-only contact, measured as the file is read).
+
+Limits added while building, because a tidy resume earned about 55 points before showing a single result:
+
+- not one figure in any bullet: at most 60
+- fewer than one bullet in four showing a measured result: at most 74 to 83, so "Strong" needs results
+- fewer than three different bullets: at most 45; keyword stuffing: at most 50; hidden text: at most 40
+
+Where made-up resumes landed: strong 100, ordinary 58 to 61, duties only 32, empty job 18, no work 12, name and contact
+only 7, gibberish 20, one bullet copied six times 45.
+
+**A correction to the plan above:** your 20 Personal Assistant resumes are ranked by fit to one job, which is not
+strength, so the score is not made to follow that order. They land between 74 and 83: tidy, with the size of the work
+but few results.
+
+Not yet: spelling is only counted when a spelling list is passed in (phase 3 connects the checker); white text on a
+coloured page is not flagged; the Refile Hiring portal still uses the old checklist. Code cannot tell whether a figure
+is true.
+
 ## Part 3: Five resume-editing tools (built)
 
 In the NIMBUS panel. Nothing the AI writes is applied until the person accepts it.
@@ -135,8 +157,8 @@ moved out of NIMBUS. No code or wording was copied.
 |---|---|
 | Done | Phase 1, reading |
 | Done | The five editing tools |
-| Next | Phase 2, scoring |
-| Then | Phase 3, screens |
+| Done | Phase 2, scoring |
+| Next | Phase 3, screens (and decide about the hiring portal) |
 
 ## Limits of this check
 

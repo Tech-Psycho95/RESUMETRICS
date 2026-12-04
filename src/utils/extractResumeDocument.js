@@ -2,6 +2,7 @@ import JSZip from 'jszip'
 import * as pdfjsLib from 'pdfjs-dist/legacy/build/pdf.mjs'
 import { pageText, piecesFromItems } from '../../shared/pdfLayout.js'
 import { docxText } from '../../shared/docxText.js'
+import { docxFacts, mergeFacts, pdfPageFacts } from '../../shared/fileFacts.js'
 // Bundled through Vite's worker pipeline so it ships as a .js file: some hosts serve
 // .mjs as application/octet-stream, which browsers refuse to run as a module.
 import pdfWorkerUrl from 'pdfjs-dist/legacy/build/pdf.worker.min.mjs?worker&url'
@@ -75,11 +76,18 @@ async function extractPdfDocument(file) {
     const documentProxy = await loadingTask.promise
     const pages = []
     const links = []
+    const facts = []
     for (let pageNumber = 1; pageNumber <= documentProxy.numPages; pageNumber += 1) {
       const page = await documentProxy.getPage(pageNumber)
       const content = await page.getTextContent()
       const view = page.getViewport({ scale: 1 })
-      pages.push({ pageNumber, text: cleanExtractedText(pageText(piecesFromItems(content.items, view.transform), view.width)) })
+      const pieces = piecesFromItems(content.items, view.transform)
+      pages.push({ pageNumber, text: cleanExtractedText(pageText(pieces, view.width)) })
+      try {
+        facts.push(pdfPageFacts({ pieces, width: view.width, operatorList: await page.getOperatorList(), OPS: pdfjsLib.OPS }))
+      } catch {
+        // Not measured: the readability check shows these as unchecked, never as passed.
+      }
       try {
         const annotations = await page.getAnnotations({ intent: 'display' })
         for (const annotation of annotations) {
@@ -97,7 +105,9 @@ async function extractPdfDocument(file) {
       throw new Error('This PDF appears to be scanned or does not contain enough selectable text. Please upload a text-based PDF or use OCR first.')
     }
 
-    return { rawText, pages, links, metadata: createMetadata({ file, fileType: 'pdf', pages }) }
+    const metadata = createMetadata({ file, fileType: 'pdf', pages })
+    if (facts.length === pages.length) metadata.facts = mergeFacts(facts)
+    return { rawText, pages, links, metadata }
   } catch (error) {
     if (error?.name === 'PasswordException') throw new Error('This PDF is password-protected. Please upload an unlocked copy.')
     throw error
@@ -113,13 +123,14 @@ async function extractDocxDocument(file) {
   const parts = async kind => Promise.all(Object.keys(zip.files).filter(name => new RegExp(`^word/${kind}\\d*\\.xml$`).test(name)).sort()
     .map(async name => ({ xml: await read(name), rels: await read(name.replace('word/', 'word/_rels/') + '.rels') })))
   const document = await read('word/document.xml')
-  const found = docxText({ document, rels: await read('word/_rels/document.xml.rels'), headers: await parts('header'), footers: await parts('footer') })
+  const headers = await parts('header')
+  const found = docxText({ document, rels: await read('word/_rels/document.xml.rels'), headers, footers: await parts('footer') })
   const text = cleanExtractedText(found.text)
   if (!text) throw new Error('This DOCX file does not contain readable text.')
   const links = []
   for (const link of found.links) addLink(links, link.url, link.text, 1)
   const pages = [{ pageNumber: 1, text }]
-  return { rawText: text, pages, links, metadata: createMetadata({ file, fileType: 'docx', pages }) }
+  return { rawText: text, pages, links, metadata: { ...createMetadata({ file, fileType: 'docx', pages }), facts: docxFacts({ document, headers }) } }
 }
 
 async function extractTextDocument(file) {

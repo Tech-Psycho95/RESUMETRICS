@@ -78,6 +78,8 @@ export function columnStart(rows, width) {
   return best?.at ?? null
 }
 
+export const hasColumns = (pieces, width) => columnStart(rowsOf(pieces), width) !== null
+
 /** One page's text in reading order. */
 export function pageText(pieces, width) {
   const rows = rowsOf(pieces)
